@@ -1,0 +1,39 @@
+package com.convergence.common;
+
+/**
+ * SHARED. The language between client and server.
+ * One line of text per message:  COMMAND arg1 arg2 ...   (no spaces inside an argument,
+ * except the last one, e.g. chat text).
+ * Change only after telling the team.
+ *
+ * FOG OF WAR: the server never sends the whole maze. Each player gets only the 9 x 9 tiles around
+ * them (VIEW), and only their own teammate's position (POS). The other team stays hidden.
+ */
+public class Protocol {
+    public static final int PORT = GameConfig.PORT;
+
+    // ---- Client -> Server ----
+    public static final String JOIN = "JOIN";           // JOIN <name>
+    public static final String MOVE = "MOVE";           // MOVE <UP|DOWN|LEFT|RIGHT>
+    public static final String INTERACT = "INTERACT";   // player pressed E (key)
+    public static final String ANSWER = "ANSWER";       // ANSWER <questionId> <text>  (key or clue answer)
+    public static final String CHAT = "CHAT";           // CHAT <text>  (server sends: CHAT <name> <text> to everyone)
+
+    // ---- Server -> Client ----
+    public static final String WELCOME = "WELCOME";     // WELCOME <playerId> <team 0=A 1=B>
+    public static final String FULL = "FULL";           // game already has 4 players
+    public static final String LOBBY = "LOBBY";         // LOBBY <count>
+    public static final String START = "START";         // game begins
+    public static final String VIEW = "VIEW";           // VIEW <myRow> <myCol> <row1/row2/.../row9>  (9 x 9 tiles around me)
+    public static final String POS = "POS";             // POS <playerId> <row> <col>  (only my teammate)
+    public static final String QUESTION = "QUESTION";   // QUESTION <id> <kind KEY|CLUE> <text>
+    public static final String HINT = "HINT";           // HINT <text>  path hint for the team (right or wrong path)
+    public static final String KEY_FOUND = "KEY_FOUND"; // KEY_FOUND <team> <keyNumber 1-9>
+    public static final String GATE_OPEN = "GATE_OPEN"; // GATE_OPEN <team> <gateNumber 1-3>
+    public static final String TIME = "TIME";           // TIME <secondsLeft>  (sent to everyone, also after a trap)
+    public static final String TRAP = "TRAP";           // TRAP <playerId>  sent to that player's team: back to the choice block
+    public static final String FINAL_PUZZLE = "FINAL_PUZZLE";
+    public static final String WIN = "WIN";
+    public static final String LOSE = "LOSE";
+    public static final String RESTART = "RESTART";
+}

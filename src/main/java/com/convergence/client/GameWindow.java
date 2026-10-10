@@ -1,0 +1,137 @@
+package com.convergence.client;
+
+import com.convergence.common.Protocol;
+
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
+import java.awt.BorderLayout;
+import java.awt.event.KeyAdapter;
+import java.awt.event.KeyEvent;
+
+/**
+ * OWNER: Member 1. The player window: 9 x 9 view, chat, timer.
+ * Already working: moving, chat, timer, trap message, fog-of-war view from the server.
+ * TODO (Member 1): E key results (questions), hint panel, key counter, win / lose screens.
+ */
+public class GameWindow extends JFrame {
+    private final MazePanel mazePanel = new MazePanel();
+    private final NetworkClient network = new NetworkClient();
+    private final JLabel timeLabel = new JLabel("Time: -");
+    private final ChatPanel chatPanel;
+    private volatile int myId = -1;
+
+    public GameWindow(String host, String name) throws Exception {
+        super("Convergence Maze - " + name);
+
+        chatPanel = new ChatPanel(
+                text -> network.send(Protocol.CHAT + " " + text),
+                () -> mazePanel.requestFocusInWindow());
+
+        JPanel top = new JPanel();
+        top.add(timeLabel);
+
+        setLayout(new BorderLayout());
+        add(top, BorderLayout.NORTH);
+        add(mazePanel, BorderLayout.CENTER);
+        add(chatPanel, BorderLayout.EAST);
+
+        mazePanel.setFocusable(true);
+        mazePanel.addKeyListener(new KeyAdapter() {
+            @Override
+            public void keyPressed(KeyEvent e) {
+                switch (e.getKeyCode()) {
+                    case KeyEvent.VK_UP:
+                    case KeyEvent.VK_W:
+                        network.send(Protocol.MOVE + " UP");
+                        break;
+                    case KeyEvent.VK_DOWN:
+                    case KeyEvent.VK_S:
+                        network.send(Protocol.MOVE + " DOWN");
+                        break;
+                    case KeyEvent.VK_LEFT:
+                    case KeyEvent.VK_A:
+                        network.send(Protocol.MOVE + " LEFT");
+                        break;
+                    case KeyEvent.VK_RIGHT:
+                    case KeyEvent.VK_D:
+                        network.send(Protocol.MOVE + " RIGHT");
+                        break;
+                    case KeyEvent.VK_E:
+                        network.send(Protocol.INTERACT);
+                        break;
+                    default:
+                        break;
+                }
+            }
+        });
+
+        setDefaultCloseOperation(EXIT_ON_CLOSE);
+        pack();
+        setLocationRelativeTo(null);
+        setVisible(true);
+        mazePanel.requestFocusInWindow();
+
+        network.connect(host, this::onMessage);
+        network.send(Protocol.JOIN + " " + name);
+    }
+
+    private static String formatTime(int seconds) {
+        return String.format("%d:%02d", seconds / 60, seconds % 60);
+    }
+
+    /** Called from the network thread, so UI changes go through invokeLater. */
+    private void onMessage(String line) {
+        String[] p = line.split(" ", 4);
+        switch (p[0]) {
+            case Protocol.WELCOME: {
+                myId = Integer.parseInt(p[1]);
+                int team = Integer.parseInt(p[2]);
+                SwingUtilities.invokeLater(() -> mazePanel.setTeam(team));
+                break;
+            }
+            case Protocol.VIEW: {
+                // VIEW myRow myCol rows
+                int r = Integer.parseInt(p[1]);
+                int c = Integer.parseInt(p[2]);
+                String data = p[3];
+                SwingUtilities.invokeLater(() -> mazePanel.setView(r, c, data));
+                break;
+            }
+            case Protocol.POS: {
+                int id = Integer.parseInt(p[1]);
+                int r = Integer.parseInt(p[2]);
+                int c = Integer.parseInt(p[3]);
+                if (id != myId) {
+                    SwingUtilities.invokeLater(() -> mazePanel.setTeammate(id, r, c));
+                }
+                break;
+            }
+            case Protocol.TIME: {
+                String text = "Time: " + formatTime(Integer.parseInt(p[1]));
+                SwingUtilities.invokeLater(() -> timeLabel.setText(text));
+                break;
+            }
+            case Protocol.TRAP: {
+                int id = Integer.parseInt(p[1]);
+                String text = id == myId
+                        ? "[game] You stepped on a trap! Back to the choice block. -1:00"
+                        : "[game] Your teammate stepped on a trap and went back to the choice block. -1:00";
+                SwingUtilities.invokeLater(() -> chatPanel.addMessage(text));
+                break;
+            }
+            case Protocol.CHAT: {
+                String text = line.substring(Protocol.CHAT.length() + 1);
+                SwingUtilities.invokeLater(() -> chatPanel.addMessage(text));
+                break;
+            }
+            case Protocol.FULL:
+                SwingUtilities.invokeLater(() -> chatPanel.addMessage("Game is full (4 players)."));
+                break;
+            default:
+                // TODO: HINT, QUESTION, KEY_FOUND, GATE_OPEN, FINAL_PUZZLE, WIN, LOSE, RESTART
+                break;
+        }
+    }
+}

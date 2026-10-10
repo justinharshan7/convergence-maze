@@ -1,0 +1,6 @@
+# OWNER: Features part. One question per line:  question|answer   (answer is lower case)
+# Need about 30-40 questions: 18 for keys, 6 for clues, some for the final puzzle.
+I point north but take you south. What am I?|compass
+What has keys but cannot open locks?|piano
+2 + 3 * 4 = ?|14
+What comes next: 2, 4, 8, 16, ?|32
