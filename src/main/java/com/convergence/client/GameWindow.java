@@ -20,10 +20,12 @@ public class GameWindow extends JFrame {
     private final NetworkClient network = new NetworkClient();
     private final JLabel timeLabel = new JLabel("Time: -");
     private final ChatPanel chatPanel;
+    private final String playerName;
     private volatile int myId = -1;
 
     public GameWindow(String host, String name) throws Exception {
         super("Convergence Maze - " + name);
+        playerName = name;
 
         chatPanel = new ChatPanel(
                 text -> network.send(Protocol.CHAT + " " + text),
@@ -88,7 +90,10 @@ public class GameWindow extends JFrame {
             case Protocol.WELCOME: {
                 myId = Integer.parseInt(p[1]);
                 int team = Integer.parseInt(p[2]);
-                SwingUtilities.invokeLater(() -> mazePanel.setTeam(team));
+                SwingUtilities.invokeLater(() -> {
+                    mazePanel.setTeam(team);
+                    setTitle("Convergence Maze - " + playerName + " (Route " + (team == 0 ? "A" : "B") + ")");
+                });
                 break;
             }
             case Protocol.VIEW: {
@@ -108,6 +113,9 @@ public class GameWindow extends JFrame {
                 }
                 break;
             }
+            case Protocol.HIDE_PLAYERS:
+                SwingUtilities.invokeLater(mazePanel::clearPlayers);
+                break;
             case Protocol.TIME: {
                 String text = "Time: " + formatTime(Integer.parseInt(p[1]));
                 SwingUtilities.invokeLater(() -> timeLabel.setText(text));
@@ -117,7 +125,7 @@ public class GameWindow extends JFrame {
                 int id = Integer.parseInt(p[1]);
                 String text = id == myId
                         ? "[game] You stepped on a trap! Back to the choice block. -1:00"
-                        : "[game] Your teammate stepped on a trap and went back to the choice block. -1:00";
+                        : "[game] The other player stepped on a trap and went back to the choice block. -1:00";
                 SwingUtilities.invokeLater(() -> chatPanel.addMessage(text));
                 break;
             }
@@ -127,7 +135,7 @@ public class GameWindow extends JFrame {
                 break;
             }
             case Protocol.FULL:
-                SwingUtilities.invokeLater(() -> chatPanel.addMessage("Game is full (4 players)."));
+                SwingUtilities.invokeLater(() -> chatPanel.addMessage("Game is full (2 players)."));
                 break;
             default:
                 // TODO: HINT, QUESTION, KEY_FOUND, GATE_OPEN, FINAL_PUZZLE, WIN, LOSE, RESTART

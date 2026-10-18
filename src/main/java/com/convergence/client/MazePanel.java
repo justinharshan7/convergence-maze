@@ -12,8 +12,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * OWNER: Member 1. Draws ONLY the 9 x 9 window around the player (fog of war).
- * The player is always in the middle. The teammate is drawn if inside the window.
- * TODO (Member 1): nicer tiles, numbered keys/gates, animations.
+ * The player stays in the middle. The other player is drawn only when permitted by the server.
+ * TODO (Member 1): progress counters and animations.
  */
 public class MazePanel extends JPanel {
     private static final int TILE = 48;
@@ -64,8 +64,13 @@ public class MazePanel extends JPanel {
         repaint();
     }
 
+    public void clearPlayers() {
+        mates.clear();
+        repaint();
+    }
+
     private Color colorOf(char t) {
-        switch (t) {
+        switch (TileType.kind(t)) {
             case TileType.WALL: return new Color(34, 100, 34);
             case TileType.KEY: return new Color(240, 190, 30);
             case TileType.GATE: return new Color(120, 150, 200);
@@ -84,9 +89,19 @@ public class MazePanel extends JPanel {
             for (int c = 0; c < SIZE; c++) {
                 g.setColor(colorOf(view[r][c]));
                 g.fillRect(c * TILE, r * TILE, TILE, TILE);
+                char kind = TileType.kind(view[r][c]);
+                int number = TileType.number(view[r][c]);
+                if (number > 0) {
+                    g.setColor(Color.BLACK);
+                    String prefix = kind == TileType.KEY ? "K" : kind == TileType.GATE ? "G" : "C";
+                    g.drawString(prefix + number, c * TILE + 12, r * TILE + 28);
+                } else if (kind == TileType.TRAP || kind == TileType.CHOICE || kind == TileType.FINAL_PUZZLE) {
+                    g.setColor(kind == TileType.FINAL_PUZZLE ? Color.WHITE : Color.BLACK);
+                    g.drawString(String.valueOf(kind), c * TILE + 18, r * TILE + 28);
+                }
             }
         }
-        // teammate (only if inside my window)
+        // Other player: server sends positions only in the shared centre.
         for (int[] m : mates.values()) {
             int dr = m[0] - myRow + RADIUS;
             int dc = m[1] - myCol + RADIUS;

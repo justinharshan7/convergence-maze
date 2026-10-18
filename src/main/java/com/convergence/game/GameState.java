@@ -1,113 +1,93 @@
 package com.convergence.game;
 
 import com.convergence.common.GameConfig;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * OWNER: Member 1. The server-side truth of the game (rules live here).
- * Already working: players, movement, 9 x 9 view for each player, trap = that player goes back.
- *
- * RULES (decided):
- *  - Players move independently. Keys count for the TEAM (either player can collect them).
- *  - Gates open for the whole team after 3 keys (keys 1-3, 4-6, 7-9).
- *  - Keys: solve a question from the question bank. Wrong answer = try again.
- *  - Clue box: ONE question, asked once. Clue n helps choice n of the OTHER team.
- *    Correct answer = right path hint, wrong answer = wrong path hint (to both players of that team).
- *  - Choice block: a plain junction. No question, no pop-up. The server only remembers it as the place
- *    a trapped player returns to.
- *  - Trap (the wrong way): ONLY the player who stepped on it goes back to the choice block and the
- *    shared timer loses 1 minute. Then they walk the right path freely.
- *  - No lives system.
- *  - Timer up = restart (same map, new random questions).
- *
- * TODO (Member 1): keys, gates, clue boxes, final puzzle, win, restart.
+ * OWNER: Harshan. Authoritative two-player map exploration foundation.
+ * TODO: question rewards, gate unlocking, clue consumption, round phases and complete reset.
+ * Until question rewards are integrated, all gates remain closed.
  */
 public class GameState {
-    private final Maze maze = Maze.sample();
+    private final Maze maze = Maze.load();
     private final Map<Integer, Player> players = new HashMap<>();
-    private final Map<Integer, int[]> lastChoice = new HashMap<>();   // playerId -> {row, col}
     private int nextId = 1;
 
-    public synchronized boolean isFull() {
-        return players.size() >= GameConfig.MAX_PLAYERS;
-    }
+    public synchronized boolean isFull() { return players.size() >= GameConfig.MAX_PLAYERS; }
 
+    /** Capacity check and allocation are ONE operation, including simultaneous JOIN requests. */
     public synchronized Player addPlayer(String name) {
-        int id = nextId++;
-        int team = players.size() < 2 ? 0 : 1;   // first 2 players = Team A, next 2 = Team B
-        int[] start = maze.find(team == 0 ? TileType.START_A : TileType.START_B);
-        Player p = new Player(id, name, team, start[0], start[1]);
-        players.put(id, p);
-        lastChoice.put(id, new int[]{start[0], start[1]});
-        return p;
+        if (isFull()) return null;
+        int team = players.values().stream().anyMatch(p -> p.team == 0) ? 1 : 0;
+        int[] start = maze.spawn(team);
+        Player player = new Player(nextId++, name, team, start[0], start[1]);
+        players.put(player.id, player);
+        return player;
     }
 
-    /** Returns true if the move was valid. */
-    public synchronized boolean move(int playerId, String dir) {
-        Player p = players.get(playerId);
-        if (p == null) return false;
-        int r = p.row, c = p.col;
-        switch (dir) {
-            case "UP": r--; break;
-            case "DOWN": r++; break;
-            case "LEFT": c--; break;
-            case "RIGHT": c++; break;
+    public synchronized boolean move(int playerId, String direction) {
+        Player player = players.get(playerId);
+        if (player == null) return false;
+        int row = player.row, col = player.col;
+        switch (direction) {
+            case "UP": row--; break;
+            case "DOWN": row++; break;
+            case "LEFT": col--; break;
+            case "RIGHT": col++; break;
             default: return false;
         }
-        if (maze.isWall(r, c)) return false;
-        // TODO (Member 1): closed gates must block the way
-        p.row = r;
-        p.col = c;
-        if (maze.tile(r, c) == TileType.CHOICE) {
-            lastChoice.put(playerId, new int[]{r, c});   // remember the last choice block of this player
-        }
+        if (!maze.permits(player.team, row, col) || maze.tile(row, col) == TileType.GATE) return false;
+        player.row = row;
+        player.col = col;
         return true;
     }
 
     public synchronized boolean isOnTrap(int playerId) {
-        Player p = players.get(playerId);
-        return p != null && maze.tile(p.row, p.col) == TileType.TRAP;
+        Player player = players.get(playerId);
+        return player != null && maze.tile(player.row, player.col) == TileType.TRAP;
     }
 
-    /** Trap: ONLY this player goes back to the last choice block. The teammate is not moved. */
+    /** Use the trap's numbered choice, even if a malformed path skipped a previous checkpoint. */
     public synchronized Player sendPlayerBackToChoice(int playerId) {
-        Player p = players.get(playerId);
-        int[] spot = lastChoice.get(playerId);
-        if (p == null || spot == null) return p;
-        p.row = spot[0];
-        p.col = spot[1];
-        return p;
+        Player player = players.get(playerId);
+        if (player == null) return null;
+        MapObject trap = maze.objectAt(player.row, player.col);
+        if (trap == null || trap.type() != TileType.TRAP) return player;
+        MapObject choice = maze.object(player.team, TileType.CHOICE, trap.number());
+        player.row = choice.row();
+        player.col = choice.col();
+        return player;
     }
 
-    /** The 9 x 9 tiles this player is allowed to see (fog of war). */
     public synchronized String viewFor(int playerId) {
-        Player p = players.get(playerId);
-        if (p == null) return "";
-        return maze.viewAround(p.row, p.col, GameConfig.VIEW_RADIUS);
+        Player player = players.get(playerId);
+        return player == null ? "" : maze.viewAround(player.team, player.row, player.col, GameConfig.VIEW_RADIUS);
     }
 
-    /** The other player of the same team (the only other player this player may see). */
-    public synchronized List<Player> teammates(int playerId) {
-        List<Player> result = new ArrayList<>();
+    /** Neither positions nor route tiles from the other route are sent during private exploration. */
+    public record VisiblePlayer(int id, int row, int col) {}
+
+    public synchronized List<VisiblePlayer> visiblePlayersFor(int playerId) {
+        List<VisiblePlayer> visible = new ArrayList<>();
         Player me = players.get(playerId);
-        if (me == null) return result;
-        for (Player p : players.values()) {
-            if (p.team == me.team && p.id != playerId) result.add(p);
+        if (me == null || !maze.isShared(me.row, me.col)) return visible;
+        for (Player other : players.values()) {
+            if (other.id != me.id && maze.isShared(other.row, other.col)
+                    && Math.abs(other.row - me.row) <= GameConfig.VIEW_RADIUS
+                    && Math.abs(other.col - me.col) <= GameConfig.VIEW_RADIUS) visible.add(new VisiblePlayer(other.id, other.row, other.col));
         }
-        return result;
+        return visible;
     }
 
-    /** TODO (Member 1): full restart (keys, gates, new random questions). Positions are reset here. */
+    /** Position reset only. Full question/progression reset belongs to the round-lifecycle milestone. */
     public synchronized void restart() {
-        for (Player p : players.values()) {
-            int[] start = maze.find(p.team == 0 ? TileType.START_A : TileType.START_B);
-            p.row = start[0];
-            p.col = start[1];
-            lastChoice.put(p.id, new int[]{start[0], start[1]});
+        for (Player player : players.values()) {
+            int[] start = maze.spawn(player.team);
+            player.row = start[0];
+            player.col = start[1];
         }
     }
 

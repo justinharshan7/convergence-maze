@@ -1,69 +1,112 @@
 package com.convergence.game;
 
-/**
- * OWNER: Member 1.
- * The map (server side only: clients never get the whole maze).
- * For now this is a SMALL PLACEHOLDER maze.
- * TODO (Member 1): replace sample() with the exact path from ConvergenceMaze.pdf.
- */
-public class Maze {
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/** OWNER: Harshan. Fixed mirrored map and numbered object metadata, retained only by the server. */
+public final class Maze {
+    public static final int SHARED = -1;
     private final char[][] grid;
+    private final Map<Integer, MapObject> objects = new HashMap<>();
 
-    public Maze(char[][] grid) {
-        this.grid = grid;
-    }
-
-    public static Maze sample() {
-        String[] rows = {
-            "###########",
-            "#A.......B#",
-            "#.#######.#",
-            "#.#.....#.#",
-            "#.#.###.#.#",
-            "#...#F#...#",
-            "#.#.###.#.#",
-            "#.#.....#.#",
-            "#.#######.#",
-            "#.........#",
-            "###########"
-        };
-        char[][] g = new char[rows.length][];
-        for (int i = 0; i < rows.length; i++) {
-            g[i] = rows[i].toCharArray();
+    private Maze(List<String> rows, List<String> metadata) {
+        if (rows.isEmpty() || rows.get(0).isEmpty()) throw new IllegalArgumentException("Empty map");
+        grid = new char[rows.size()][];
+        for (int r = 0; r < rows.size(); r++) {
+            grid[r] = rows.get(r).toCharArray();
+            if (grid[r].length != rows.get(0).length()) throw new IllegalArgumentException("Ragged map");
         }
-        return new Maze(g);
+        for (String line : metadata) {
+            if (line.isBlank() || line.startsWith("#")) continue;
+            String[] fields = line.split(",");
+            if (fields.length != 5) throw new IllegalArgumentException("Invalid object: " + line);
+            MapObject object = new MapObject(Integer.parseInt(fields[0]), fields[1].charAt(0),
+                    Integer.parseInt(fields[2]), Integer.parseInt(fields[3]), Integer.parseInt(fields[4]));
+            if (tile(object.row(), object.col()) != object.type()
+                    || ownerAt(object.row(), object.col()) != object.team()
+                    || objects.putIfAbsent(index(object.row(), object.col()), object) != null) {
+                throw new IllegalArgumentException("Object does not match map: " + line);
+            }
+        }
     }
 
+    public static Maze load() {
+        try {
+            return new Maze(read("/maps/convergence.txt"), read("/maps/objects.csv"));
+        } catch (IOException e) {
+            throw new IllegalStateException("Cannot load Convergence Maze resources", e);
+        }
+    }
+
+    private static List<String> read(String resource) throws IOException {
+        InputStream stream = Maze.class.getResourceAsStream(resource);
+        if (stream == null) throw new IOException("Missing resource " + resource);
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+            return reader.lines().toList();
+        }
+    }
+
+    private int index(int row, int col) { return row * getCols() + col; }
     public int getRows() { return grid.length; }
     public int getCols() { return grid[0].length; }
 
-    /** Outside the map counts as a wall. */
-    public char tile(int r, int c) {
-        if (r < 0 || c < 0 || r >= getRows() || c >= getCols()) return TileType.WALL;
-        return grid[r][c];
+    /** Shared centre floor is stored as '+' but rendered as ordinary path. */
+    public char tile(int row, int col) {
+        if (row < 0 || col < 0 || row >= getRows() || col >= getCols()) return TileType.WALL;
+        char value = grid[row][col];
+        return value == '+' ? TileType.PATH : value;
     }
 
-    public boolean isWall(int r, int c) { return tile(r, c) == TileType.WALL; }
+    public boolean isWall(int row, int col) { return tile(row, col) == TileType.WALL; }
 
-    /** Finds the first tile of this type. Returns {row, col} or {1, 1} if missing. */
-    public int[] find(char type) {
-        for (int r = 0; r < grid.length; r++) {
-            for (int c = 0; c < grid[r].length; c++) {
-                if (grid[r][c] == type) return new int[]{r, c};
-            }
-        }
-        return new int[]{1, 1};
+    public int ownerAt(int row, int col) {
+        if (isWall(row, col)) return -2;
+        if (grid[row][col] == '+' || grid[row][col] == TileType.FINAL_PUZZLE) return SHARED;
+        return col < getCols() / 2 ? 0 : 1;
     }
 
-    /** The (2*radius+1) x (2*radius+1) tiles around a position as one text: row1/row2/... (no spaces). */
-    public String viewAround(int row, int col, int radius) {
-        StringBuilder sb = new StringBuilder();
+    public boolean isShared(int row, int col) { return ownerAt(row, col) == SHARED; }
+
+    public boolean permits(int team, int row, int col) {
+        int owner = ownerAt(row, col);
+        return owner == team || owner == SHARED;
+    }
+
+    public MapObject objectAt(int row, int col) {
+        if (row < 0 || col < 0 || row >= getRows() || col >= getCols()) return null;
+        return objects.get(index(row, col));
+    }
+
+    public List<MapObject> objects() { return List.copyOf(objects.values()); }
+
+    public MapObject object(int team, char type, int number) {
+        return objects.values().stream()
+                .filter(o -> o.team() == team && o.type() == type && o.number() == number)
+                .findFirst().orElseThrow(() -> new IllegalArgumentException("Unknown map object"));
+    }
+
+    public int[] spawn(int team) {
+        MapObject start = object(team, team == 0 ? TileType.START_A : TileType.START_B, 0);
+        return new int[]{start.row(), start.col()};
+    }
+
+    /** Mask the other route even when it is geometrically inside the 9 x 9 square. */
+    public String viewAround(int team, int row, int col, int radius) {
+        StringBuilder result = new StringBuilder();
         for (int r = row - radius; r <= row + radius; r++) {
-            if (r > row - radius) sb.append('/');
+            if (r > row - radius) result.append('/');
             for (int c = col - radius; c <= col + radius; c++) {
-                sb.append(tile(r, c));
+                MapObject object = objectAt(r, c);
+                result.append(!permits(team, r, c) ? TileType.WALL
+                        : object == null ? tile(r, c) : object.viewTile());
             }
         }
-        return sb.toString();
+        return result.toString();
     }
 }

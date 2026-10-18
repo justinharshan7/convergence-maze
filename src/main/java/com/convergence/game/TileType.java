@@ -12,5 +12,19 @@ public class TileType {
     public static final char CLUE = '?';
     public static final char CHOICE = 'H';
     public static final char FINAL_PUZZLE = 'F';
-    // TODO (Member 1): numbered keys/gates/clues (KEY 1-9, GATE 1-3, CLUE 1-3) for the exact path.
+
+    /** VIEW encoding: 1-9 = keys, a-c = gates, d-f = clues. Metadata stays server-side. */
+    public static char kind(char tile) {
+        if (tile >= '1' && tile <= '9') return KEY;
+        if (tile >= 'a' && tile <= 'c') return GATE;
+        if (tile >= 'd' && tile <= 'f') return CLUE;
+        return tile;
+    }
+
+    public static int number(char tile) {
+        if (tile >= '1' && tile <= '9') return tile - '0';
+        if (tile >= 'a' && tile <= 'c') return tile - 'a' + 1;
+        if (tile >= 'd' && tile <= 'f') return tile - 'd' + 1;
+        return 0;
+    }
 }

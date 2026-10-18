@@ -1,49 +1,85 @@
-# Convergence Maze (EC5205 Network Programming Project)
-2D cooperative multiplayer maze puzzle game. Java only: sockets + threads + Swing.
-Group: Harshan J.J. (Member 1), Rathishan M. (Member 2), Anusikan S. (Member 3)
+# Convergence Maze (EC5205)
 
-## Game rules (decided)
-- 4 players: Team A (2) and Team B (2). All win or lose together. Chat between the teams is always open.
-- The map is Harshan's exact path drawing. Each team: 9 keys, 3 gates (3 keys each), 3 choice blocks, 3 clue boxes, 3 traps.
-- **Fog of war:** each player sees only a 9 x 9 window around themselves (the server sends only those tiles).
-  The other team's path and players are never sent.
-- Players move independently. Keys count for the TEAM. A gate opens for the whole team after its 3 keys.
-- **Keys:** press E, answer a question from the question bank. Wrong answer = try again.
-- **Clue box:** ONE question, asked once. Clue n helps choice n of the OTHER team.
-  Correct answer = right path hint, wrong answer = wrong path hint (the clue team can warn the other team in chat).
-- **Choice block:** a plain junction, no question or pop-up. It is where a trapped player returns to.
-- **Trap** (the wrong way): ONLY the player who stepped on it goes back to the choice block, and the shared timer loses 1 minute.
-- **No lives system.** Timer (20 min, tune after testing) up = restart (same map, new random questions).
-- Shared final puzzle in the centre.
+A cooperative Java socket game by Harshan J.J., Rathishan M. and Anusikan S.
+The agreed game now has **two players**, one on each route; both win or lose together.
+Java 17+, Maven, Swing, TCP port 5000. No application runtime libraries are required;
+JUnit is used only for development tests.
 
-## Open the project in IntelliJ IDEA
-1. File > Open > select the `pom.xml` > "Open as Project"
-2. Set the JDK: File > Project Structure > SDK = JDK 17 or newer
-3. Wait for Maven to finish loading
+## Current milestone: two-player map foundation
 
-## Run it
-1. Run `server/GameServer` (right-click > Run). Console: "Server listening on port 5000"
-2. Run `client/ClientMain`
-3. To open more players: Run > Edit Configurations > ClientMain > Modify options > **Allow multiple instances**, then run it again (4 times)
-4. Click a window, move with arrow keys or WASD. The dot moves in all windows. Type in the chat box and press Enter.
-5. Other laptops: `ClientMain <server-ip> <name>` (Program arguments in the run configuration)
+Implemented:
 
-## Who owns what (only edit your own files!)
-| Who | Files |
+- First connection receives route A, second receives route B; a third is rejected.
+  Allocation is atomic, and repeated JOIN requests cannot consume a second slot.
+- A fixed, mirrored, tile-based interpretation of Harshan's drawing with nine keys,
+  three gates, three clues, three choices and three traps per route, and a shared centre.
+- Numbered map objects, server-filtered 9 x 9 views and labelled key/gate/clue tiles.
+  Neither the opposing route nor its player position is disclosed on private routes.
+- Movement/walls, closed-gate collision, cross-player chat, and a trap returning only
+  its player to the corresponding choice while subtracting 60 seconds.
+- Existing click-to-focus and chat-format fixes are preserved.
+
+**This is an exploration build, not a complete round.** All gates stay closed until
+key questions and rewards are connected. E does not yet ask questions. The timer
+shows 20:00 and responds to traps but does not count down. Lobby/Ready, final riddle,
+complete round reset, and heartbeat/reconnection are still to implement. Disconnected
+players retain their allocated slots; restart the server between exploratory sessions.
+
+## Run in Windows / IntelliJ
+
+1. Open `pom.xml` as a Maven project. Set the project JDK to 17 or newer.
+2. Build using the Maven `verify` action (or `mvn verify` in a configured terminal).
+3. Run `com.convergence.server.GameServer`; expect `Server listening on port 5000`.
+4. Run `com.convergence.client.ClientMain` twice, enabling **Allow multiple instances**.
+   Use program arguments `127.0.0.1 PlayerA` and `127.0.0.1 PlayerB`.
+5. Window titles identify the allocated route. Click the maze and use arrows/WASD;
+   type a chat message and press Enter. Stand on a red trap to exercise checkpoint return.
+6. On a second laptop, replace `127.0.0.1` with the server laptop's LAN IP and allow
+   inbound TCP 5000 on the server as needed. Keep a two-window local demo as fallback.
+
+CLI from the repository root, after compilation:
+
+```powershell
+java -cp target/classes com.convergence.server.GameServer
+java -cp target/classes com.convergence.client.ClientMain 127.0.0.1 PlayerA
+```
+
+Run the server and each client in separate terminals. Swing requires a graphical display.
+Tests launch temporary servers on OS-assigned ports and do not need a display or port 5000.
+
+## Agreed target rules (features beyond this milestone)
+
+- Stand on a key/clue tile and press E. Correct key answers collect that key;
+  wrong answers allow unlimited retries without a penalty.
+- Each route's keys 1–3, 4–6 and 7–9 unlock gates 1, 2 and 3 respectively.
+- **A's Clue n helps B's Choice n; B's Clue n helps A's Choice n.** Submit once per
+  clue per round, then disable it. Correct answer sends a correct direction to the other
+  player; wrong answer sends a wrong direction. The answering player learns the outcome
+  and may discuss it in chat. Only stepping on a trap costs a minute.
+- Choices are plain junctions/checkpoints. No lives or rescue systems. Chat stays open.
+- Server countdown starts at 20 minutes when both players are Ready.
+- Both finish their route and reach the shared centre, where they can see each other
+  and solve one shared riddle, shown with a blank for each answer letter.
+- Detect a disconnected client, pause gameplay/timer, reserve its session for 30 seconds
+  and recover authoritative progress on reconnection. A reconnect timeout or time expiry
+  ends the round. Return to the lobby; both must be connected and Ready for another round.
+- New round: same map, reset progress and new question assignments.
+
+## Team starting points
+
+| Owner | Files / next task |
 |---|---|
-| Member 1 (Harshan J.J.) | `game/*`, `client/ClientMain, GameWindow, MazePanel, ChatPanel, LobbyScreen, EndScreen`, map data |
-| Server part (Member 2 or 3) | `server/GameServer, ClientHandler, Lobby`, `client/NetworkClient` |
-| Features part (Member 2 or 3) | `server/GameTimer, ChatRelay, QuestionBank`, `resources/questions.txt` |
-| Shared | `common/Protocol.java`, `common/GameConfig.java` (tell the team before changing) |
+| Harshan | `game/*`, map resources, UI classes except `NetworkClient`; next integrate one key/gate sequence and cross-player clue |
+| Networking owner (Rathishan or Anusikan) | `GameServer`, `ClientHandler`, `Lobby`, `NetworkClient`; agree Ready, interaction routing and recovery contracts |
+| Features owner (other teammate) | `GameTimer`, `QuestionBank`, `ChatRelay`, `questions.txt`; question assignment/checking, countdown and reset contracts |
+| Shared | Coordinate `Protocol.java`, `GameConfig.java` and test/dependency changes before parallel work |
 
-Every file starts with an OWNER comment and a TODO list.
+Roles remain for Rathishan and Anusikan to choose. No teammate work is assumed complete.
+See [the foundation hand-off](docs/two-player-foundation.md) for map resources,
+protocol changes, test coverage and the next integration sequence.
 
-## What already works
-- Players connect, get a team (first 2 = A, next 2 = B), and receive the maze from the server
-- Movement with wall checks, 9 x 9 fog-of-war view from the server, trap = that player goes back + 1 minute off the timer, basic chat
-- The maze in `Maze.sample()` is a PLACEHOLDER. Member 1 replaces it with the exact path.
+## Git workflow
 
-## Git rules
-- Never push directly to `main`. Branch: `git checkout -b feature/<name>`
-- `git pull origin main` before you start each day
-- Open a Pull Request, a teammate checks it, then merge
+Work on a feature branch, test, open a pull request and get teammate review before
+merging into `main`. Preserve existing changes before updating branches; do not
+replace the repository with the older ZIP. Keep `main` runnable.
