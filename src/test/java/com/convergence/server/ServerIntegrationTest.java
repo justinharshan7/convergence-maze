@@ -55,7 +55,11 @@ public class ServerIntegrationTest {
     @Test public void twoRoutesChatAndCapacityWorkThroughRealSockets() throws Exception {
         Client a = connect(); a.send("JOIN Harshan");
         assertEquals("WELCOME 1 0", a.until("WELCOME "));
-        assertTrue(a.until("VIEW ").startsWith("VIEW 2 3 "));
+        String initialView = a.until("VIEW ");
+        assertTrue(initialView.startsWith("VIEW 2 3 "));
+        String[] rows = initialView.split(" ", 4)[3].split("/");
+        assertEquals(5, rows.length);
+        for (String row : rows) assertEquals(5, row.length());
         assertEquals("TIME 1200", a.until("TIME "));
         a.until("HIDE_PLAYERS");
         // A repeated JOIN must not silently consume the second slot.

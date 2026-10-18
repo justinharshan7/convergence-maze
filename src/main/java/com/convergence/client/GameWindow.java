@@ -7,11 +7,12 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import java.awt.BorderLayout;
+import java.awt.GridBagLayout;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 
 /**
- * OWNER: Member 1. The player window: 9 x 9 view, chat, timer.
+ * OWNER: Member 1. The player window: 5 x 5 view, chat, timer.
  * Already working: moving, chat, timer, trap message, fog-of-war view from the server.
  * TODO (Member 1): E key results (questions), hint panel, key counter, win / lose screens.
  */
@@ -36,7 +37,9 @@ public class GameWindow extends JFrame {
 
         setLayout(new BorderLayout());
         add(top, BorderLayout.NORTH);
-        add(mazePanel, BorderLayout.CENTER);
+        JPanel mazeArea = new JPanel(new GridBagLayout());
+        mazeArea.add(mazePanel);
+        add(mazeArea, BorderLayout.CENTER);
         add(chatPanel, BorderLayout.EAST);
 
         mazePanel.setFocusable(true);

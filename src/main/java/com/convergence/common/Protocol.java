@@ -6,7 +6,7 @@ package com.convergence.common;
  * except the last one, e.g. chat text).
  * Change only after telling the team.
  *
- * FOG OF WAR: the server never sends the whole maze. Each player gets only the 9 x 9 tiles around
+ * FOG OF WAR: the server never sends the whole maze. Each player gets only the 5 x 5 tiles around
  * them (VIEW). The other player's position (POS) is visible only inside the shared centre.
  */
 public class Protocol {
@@ -24,7 +24,7 @@ public class Protocol {
     public static final String FULL = "FULL";           // game already has 2 players
     public static final String LOBBY = "LOBBY";         // LOBBY <count>
     public static final String START = "START";         // game begins
-    public static final String VIEW = "VIEW";           // VIEW <myRow> <myCol> <row1/row2/.../row9>  (9 x 9 tiles around me; keys 1-9, gates a-c, clues d-f)
+    public static final String VIEW = "VIEW";           // VIEW <myRow> <myCol> <row1/row2/.../row5>  (5 x 5 tiles around me; keys 1-9, gates a-c, clues d-f)
     public static final String POS = "POS";             // POS <playerId> <row> <col>  (only a visible player in the shared centre)
     public static final String HIDE_PLAYERS = "HIDE_PLAYERS"; // clear cached partner positions before fresh POS messages
     public static final String QUESTION = "QUESTION";   // QUESTION <id> <kind KEY|CLUE> <text>

@@ -46,7 +46,7 @@ together because `VIEW` now carries numbered tile symbols:
 
 `TileType.kind` and `number` decode these for Swing. Object answers never go in a view.
 `HIDE_PLAYERS` (no arguments) clears cached partner positions before fresh `POS` lines.
-Only players who are both in the shared centre and within the 9 x 9 range receive
+Only players who are both in the shared centre and within the 5 x 5 range receive
 one another's positions. Views always mask the other private route even from the centre.
 `WELCOME id team` retains `0=A` / `1=B`; `FULL` now means two allocated slots.
 
@@ -74,7 +74,7 @@ sessions. Do not add unconditional slot removal now and later assume recovery re
 
 - Map tests: all numbered counts, mirrored geometry, outer walls, gate-stage reachability,
   accessible clues/keys, no gate bypasses, reachable final area with hypothetical open gates,
-  and no opposing-route tiles in any legal 9 x 9 view.
+  and no opposing-route tiles in any legal 5 x 5 view.
 - Game-state tests: simultaneous allocation gives exactly one route each; rejected third
   player; movement/ownership/closed gates; all six trap/checkpoint mappings; position reset;
   centre-only position visibility.

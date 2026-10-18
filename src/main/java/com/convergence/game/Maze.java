@@ -96,7 +96,7 @@ public final class Maze {
         return new int[]{start.row(), start.col()};
     }
 
-    /** Mask the other route even when it is geometrically inside the 9 x 9 square. */
+    /** Mask the other route even when it is geometrically inside the 5 x 5 square. */
     public String viewAround(int team, int row, int col, int radius) {
         StringBuilder result = new StringBuilder();
         for (int r = row - radius; r <= row + radius; r++) {

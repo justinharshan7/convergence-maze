@@ -82,7 +82,7 @@ public class GameStateTest {
         a.row=8; a.col=19;
         b.row=8; b.col=27;
         assertTrue(state.visiblePlayersFor(a.id).isEmpty());
-        a.col=23;
+        a.col=25;
         assertEquals(b.id, state.visiblePlayersFor(a.id).get(0).id());
         b.row=9;
         assertTrue(state.visiblePlayersFor(a.id).isEmpty());

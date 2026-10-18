@@ -11,12 +11,12 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * OWNER: Member 1. Draws ONLY the 9 x 9 window around the player (fog of war).
+ * OWNER: Member 1. Draws ONLY the 5 x 5 window around the player (fog of war).
  * The player stays in the middle. The other player is drawn only when permitted by the server.
  * TODO (Member 1): progress counters and animations.
  */
 public class MazePanel extends JPanel {
-    private static final int TILE = 48;
+    private static final int TILE = 80;
     private static final int RADIUS = GameConfig.VIEW_RADIUS;
     private static final int SIZE = 2 * RADIUS + 1;
 
@@ -30,6 +30,7 @@ public class MazePanel extends JPanel {
             for (int c = 0; c < SIZE; c++) view[r][c] = TileType.WALL;
         }
         setPreferredSize(new Dimension(SIZE * TILE, SIZE * TILE));
+        setMinimumSize(getPreferredSize());
 
         // NEW: clicking the maze gives it the keyboard focus
         addMouseListener(new java.awt.event.MouseAdapter() {
@@ -45,7 +46,7 @@ public class MazePanel extends JPanel {
         repaint();
     }
 
-    /** data = the 9 rows joined with '/'. */
+    /** data = the 5 rows joined with '/'. */
     public void setView(int row, int col, String data) {
         myRow = row;
         myCol = col;
@@ -94,10 +95,10 @@ public class MazePanel extends JPanel {
                 if (number > 0) {
                     g.setColor(Color.BLACK);
                     String prefix = kind == TileType.KEY ? "K" : kind == TileType.GATE ? "G" : "C";
-                    g.drawString(prefix + number, c * TILE + 12, r * TILE + 28);
+                    g.drawString(prefix + number, c * TILE + TILE / 2 - 8, r * TILE + TILE / 2 + 5);
                 } else if (kind == TileType.TRAP || kind == TileType.CHOICE || kind == TileType.FINAL_PUZZLE) {
                     g.setColor(kind == TileType.FINAL_PUZZLE ? Color.WHITE : Color.BLACK);
-                    g.drawString(String.valueOf(kind), c * TILE + 18, r * TILE + 28);
+                    g.drawString(String.valueOf(kind), c * TILE + TILE / 2 - 4, r * TILE + TILE / 2 + 5);
                 }
             }
         }
@@ -107,11 +108,11 @@ public class MazePanel extends JPanel {
             int dc = m[1] - myCol + RADIUS;
             if (dr >= 0 && dr < SIZE && dc >= 0 && dc < SIZE) {
                 g.setColor(teamColor.brighter());
-                g.fillOval(dc * TILE + 10, dr * TILE + 10, TILE - 20, TILE - 20);
+                g.fillOval(dc * TILE + TILE / 5, dr * TILE + TILE / 5, TILE * 3 / 5, TILE * 3 / 5);
             }
         }
         // me, always in the middle
         g.setColor(teamColor);
-        g.fillOval(RADIUS * TILE + 6, RADIUS * TILE + 6, TILE - 12, TILE - 12);
+        g.fillOval(RADIUS * TILE + TILE / 5, RADIUS * TILE + TILE / 5, TILE * 3 / 5, TILE * 3 / 5);
     }
 }

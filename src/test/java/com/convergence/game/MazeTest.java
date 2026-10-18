@@ -1,6 +1,7 @@
 package com.convergence.game;
 
 import org.junit.Test;
+import com.convergence.common.GameConfig;
 import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.Set;
@@ -87,15 +88,30 @@ public class MazeTest {
             for (int r = 0; r < maze.getRows(); r++) {
                 for (int c = 0; c < maze.getCols(); c++) {
                     if (!maze.permits(team, r, c)) continue;
-                    String[] view = maze.viewAround(team, r, c, 4).split("/");
-                    assertEquals(9, view.length);
-                    for (int y = 0; y < 9; y++) {
-                        assertEquals(9, view[y].length());
-                        for (int x = 0; x < 9; x++) {
-                            if (maze.ownerAt(r+y-4, c+x-4) == 1-team) assertEquals('#', view[y].charAt(x));
+                    int radius = GameConfig.VIEW_RADIUS;
+                    int size = 2 * radius + 1;
+                    String[] view = maze.viewAround(team, r, c, radius).split("/");
+                    assertEquals(5, view.length);
+                    for (int y = 0; y < size; y++) {
+                        assertEquals(5, view[y].length());
+                        for (int x = 0; x < size; x++) {
+                            if (maze.ownerAt(r+y-radius, c+x-radius) == 1-team) assertEquals('#', view[y].charAt(x));
                         }
                     }
                 }
+            }
+        }
+    }
+
+    @Test public void trapsAndBranchEndsAreOutsideTheChoiceView() {
+        for (int team = 0; team < 2; team++) {
+            for (int n = 1; n <= 3; n++) {
+                MapObject choice = maze.object(team, TileType.CHOICE, n);
+                MapObject trap = maze.object(team, TileType.TRAP, n);
+                assertTrue(Math.max(Math.abs(choice.row()-trap.row()), Math.abs(choice.col()-trap.col()))
+                        > GameConfig.VIEW_RADIUS + 1);
+                assertFalse(maze.viewAround(team, choice.row(), choice.col(), GameConfig.VIEW_RADIUS)
+                        .contains(String.valueOf(TileType.TRAP)));
             }
         }
     }

@@ -13,7 +13,7 @@ Implemented:
   Allocation is atomic, and repeated JOIN requests cannot consume a second slot.
 - A fixed, mirrored, tile-based interpretation of Harshan's drawing with nine keys,
   three gates, three clues, three choices and three traps per route, and a shared centre.
-- Numbered map objects, server-filtered 9 x 9 views and labelled key/gate/clue tiles.
+- Numbered map objects, server-filtered 5 x 5 views and labelled key/gate/clue tiles.
   Neither the opposing route nor its player position is disclosed on private routes.
 - Movement/walls, closed-gate collision, cross-player chat, and a trap returning only
   its player to the corresponding choice while subtracting 60 seconds.
