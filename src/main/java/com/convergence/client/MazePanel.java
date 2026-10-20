@@ -6,7 +6,11 @@ import com.convergence.game.TileType;
 import javax.swing.JPanel;
 import java.awt.Color;
 import java.awt.Dimension;
+import java.awt.FontMetrics;
 import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.Insets;
+import java.awt.RenderingHints;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -30,7 +34,7 @@ public class MazePanel extends JPanel {
             for (int c = 0; c < SIZE; c++) view[r][c] = TileType.WALL;
         }
         setPreferredSize(new Dimension(SIZE * TILE, SIZE * TILE));
-        setMinimumSize(getPreferredSize());
+        setMinimumSize(new Dimension(0, 0));
 
         // NEW: clicking the maze gives it the keyboard focus
         addMouseListener(new java.awt.event.MouseAdapter() {
@@ -86,6 +90,34 @@ public class MazePanel extends JPanel {
     @Override
     protected void paintComponent(Graphics g) {
         super.paintComponent(g);
+        Insets insets = getInsets();
+        int width = getWidth() - insets.left - insets.right;
+        int height = getHeight() - insets.top - insets.bottom;
+        int side = Math.min(width, height);
+        if (side <= 0) return;
+
+        // Keep drawing in tile coordinates so labels and markers scale together.
+        Graphics2D grid = (Graphics2D) g.create();
+        try {
+            grid.translate(insets.left + (width - side) / 2.0,
+                    insets.top + (height - side) / 2.0);
+            double scale = side / (double) (SIZE * TILE);
+            grid.scale(scale, scale);
+            grid.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
+                    RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            paintGrid(grid);
+        } finally {
+            grid.dispose();
+        }
+    }
+
+    private void drawLabel(Graphics2D g, String text, int row, int col) {
+        FontMetrics metrics = g.getFontMetrics();
+        g.drawString(text, col * TILE + (TILE - metrics.stringWidth(text)) / 2,
+                row * TILE + (TILE - metrics.getHeight()) / 2 + metrics.getAscent());
+    }
+
+    private void paintGrid(Graphics2D g) {
         for (int r = 0; r < SIZE; r++) {
             for (int c = 0; c < SIZE; c++) {
                 g.setColor(colorOf(view[r][c]));
@@ -95,10 +127,10 @@ public class MazePanel extends JPanel {
                 if (number > 0) {
                     g.setColor(Color.BLACK);
                     String prefix = kind == TileType.KEY ? "K" : kind == TileType.GATE ? "G" : "C";
-                    g.drawString(prefix + number, c * TILE + TILE / 2 - 8, r * TILE + TILE / 2 + 5);
+                    drawLabel(g, prefix + number, r, c);
                 } else if (kind == TileType.TRAP || kind == TileType.CHOICE || kind == TileType.FINAL_PUZZLE) {
                     g.setColor(kind == TileType.FINAL_PUZZLE ? Color.WHITE : Color.BLACK);
-                    g.drawString(String.valueOf(kind), c * TILE + TILE / 2 - 4, r * TILE + TILE / 2 + 5);
+                    drawLabel(g, String.valueOf(kind), r, c);
                 }
             }
         }

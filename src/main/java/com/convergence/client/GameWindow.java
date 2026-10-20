@@ -7,7 +7,6 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import java.awt.BorderLayout;
-import java.awt.GridBagLayout;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 
@@ -37,9 +36,7 @@ public class GameWindow extends JFrame {
 
         setLayout(new BorderLayout());
         add(top, BorderLayout.NORTH);
-        JPanel mazeArea = new JPanel(new GridBagLayout());
-        mazeArea.add(mazePanel);
-        add(mazeArea, BorderLayout.CENTER);
+        add(mazePanel, BorderLayout.CENTER);
         add(chatPanel, BorderLayout.EAST);
 
         mazePanel.setFocusable(true);
