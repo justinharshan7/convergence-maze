@@ -1,5 +1,33 @@
 # Two-player foundation hand-off
 
+## Key-to-Gate-1 integration contract
+
+The current integration supports keys 1-3 on both routes with six distinct prompts
+assigned once per server GameState through the existing QuestionBank. Answers remain
+server-side. GameState owns pending interactions, answer eligibility, collection and
+gate checks; ClientHandler only dispatches and routes results. NetworkClient and
+GameConfig are unchanged. Networking/features owners should retain these interfaces
+when adding later milestones; their individual teammate assignments remain undecided.
+
+- Existing: `QUESTION <id> KEY <prompt>`, `ANSWER <id> <text>`,
+  `KEY_FOUND <route> <number>`, `GATE_OPEN <route> 1`.
+- Added: `CANCEL <id>` and requester-only
+  `INTERACTION <id-or-> <status> <message>`.
+- Statuses: RETRY (same active ID and prompt, unlimited, no time penalty), CANCELLED,
+  STALE, UNSUPPORTED, EMPTY and COLLECTED. Successful movement emits CANCELLED with
+  `-` and invalidates any pending interaction. Blocked movement does not cancel.
+- IDs are interaction tokens, distinct from stable key/question assignments. A stale
+  answer or cancellation cannot affect a newer interaction. Reward events go only
+  to the route; refreshed VIEW renders collected keys/open Gate 1 as floor.
+- `GameState.interact/answer/cancel` return typed `Interaction` results. Answer text
+  is checked using QuestionBank.check; handlers and UI contain no reward rules.
+
+Restart still resets positions only (and invalidates pending interactions), preserving
+progress and assignments. Full round reset/new assignments remain future work.
+Rebuild server and clients together. No live Swing verification is implied by tests.
+
+## Original foundation notes
+
 This milestone changes the previous four-player prototype. It does not implement
 lobby/Ready, puzzle rewards, countdown or session recovery. Neither teammate had
 started work when this change was prepared; shared/server edits here are the minimum

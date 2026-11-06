@@ -1,6 +1,7 @@
 package com.convergence.game;
 
 import com.convergence.common.GameConfig;
+import com.convergence.server.QuestionBank;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -9,12 +10,79 @@ import java.util.Map;
 /**
  * OWNER: Harshan. Authoritative two-player map exploration foundation.
  * TODO: question rewards, gate unlocking, clue consumption, round phases and complete reset.
- * Until question rewards are integrated, all gates remain closed.
+ * Keys 1-3 unlock only their own route's first gate.
  */
 public class GameState {
     private final Maze maze = Maze.load();
     private final Map<Integer, Player> players = new HashMap<>();
     private int nextId = 1;
+    private final QuestionBank bank;
+    private final Map<String, QuestionBank.Question> assignments = new HashMap<>();
+    private final java.util.Set<String> collected = new java.util.HashSet<>();
+    private final Map<Integer, Pending> pending = new HashMap<>();
+    private long nextQuestion = 1;
+    private record Pending(String id, MapObject key) {}
+    public record Interaction(String id, String status, String text, int team, int key, boolean gateOpened) {}
+
+    public GameState() { this(loadBank()); }
+    public GameState(QuestionBank bank) {
+        this.bank = bank;
+        List<QuestionBank.Question> questions = bank.distinct(6);
+        for (int team = 0; team < 2; team++) for (int n = 1; n <= 3; n++)
+            assignments.put(maze.object(team, TileType.KEY, n).id(), questions.get(team * 3 + n - 1));
+    }
+    private static QuestionBank loadBank() {
+        QuestionBank bank = new QuestionBank();
+        try { bank.load(); } catch (java.io.IOException e) { throw new IllegalStateException(e); }
+        return bank;
+    }
+    private Interaction feedback(String id, String status, String text) {
+        return new Interaction(id, status, text, -1, 0, false);
+    }
+    public synchronized boolean gateOpen(int team, int number) {
+        if (number != 1) return false;
+        for (int n = 1; n <= 3; n++) if (!collected.contains(maze.object(team, TileType.KEY, n).id())) return false;
+        return true;
+    }
+    public synchronized Interaction interact(int playerId) {
+        Player p = players.get(playerId);
+        if (p == null) return feedback("-", "STALE", "Join before interacting.");
+        MapObject key = maze.objectAt(p.row, p.col);
+        if (key == null) return feedback("-", "EMPTY", "Stand on a key tile and press E.");
+        if (key.team() != p.team) return feedback("-", "STALE", "This object belongs to the other route.");
+        if (key.type() == TileType.CLUE || key.type() == TileType.KEY && key.number() > 3)
+            return feedback("-", "UNSUPPORTED", "This key or clue is not implemented yet.");
+        if (key.type() != TileType.KEY || collected.contains(key.id()))
+            return feedback("-", "EMPTY", "No uncollected supported key here.");
+        Pending active = pending.get(playerId);
+        if (active == null || !active.key.equals(key)) {
+            active = new Pending("q" + nextQuestion++, key);
+            pending.put(playerId, active);
+        }
+        return feedback(active.id, "QUESTION", assignments.get(key.id()).text);
+    }
+    public synchronized Interaction cancel(int playerId, String id) {
+        Pending active = pending.get(playerId);
+        if (active == null || !active.id.equals(id)) return feedback(id, "STALE", "Question is no longer active.");
+        pending.remove(playerId);
+        return feedback(id, "CANCELLED", "Question cancelled. Press E to try again.");
+    }
+    public synchronized Interaction answer(int playerId, String id, String text) {
+        Player p = players.get(playerId);
+        Pending active = pending.get(playerId);
+        if (p == null || active == null || !active.id.equals(id))
+            return feedback(id, "STALE", "Question is no longer active.");
+        MapObject key = active.key;
+        if (key.team() != p.team || p.row != key.row() || p.col != key.col() || collected.contains(key.id())) {
+            pending.remove(playerId);
+            return feedback(id, "STALE", "Stand on the key and press E again.");
+        }
+        if (!bank.check(assignments.get(key.id()), text)) return feedback(id, "RETRY", "Incorrect. Try again; no penalty.");
+        boolean wasOpen = gateOpen(p.team, 1);
+        collected.add(key.id());
+        pending.remove(playerId);
+        return new Interaction(id, "COLLECTED", "Key collected.", p.team, key.number(), !wasOpen && gateOpen(p.team, 1));
+    }
 
     public synchronized boolean isFull() { return players.size() >= GameConfig.MAX_PLAYERS; }
 
@@ -39,7 +107,10 @@ public class GameState {
             case "RIGHT": col++; break;
             default: return false;
         }
-        if (!maze.permits(player.team, row, col) || maze.tile(row, col) == TileType.GATE) return false;
+        MapObject destination = maze.objectAt(row, col);
+        if (!maze.permits(player.team, row, col) || maze.tile(row, col) == TileType.GATE
+                && !gateOpen(player.team, destination.number())) return false;
+        pending.remove(playerId);
         player.row = row;
         player.col = col;
         return true;
@@ -64,7 +135,15 @@ public class GameState {
 
     public synchronized String viewFor(int playerId) {
         Player player = players.get(playerId);
-        return player == null ? "" : maze.viewAround(player.team, player.row, player.col, GameConfig.VIEW_RADIUS);
+        if (player == null) return "";
+        StringBuilder view = new StringBuilder(maze.viewAround(player.team, player.row, player.col, GameConfig.VIEW_RADIUS));
+        for (int y = 0; y < 5; y++) for (int x = 0; x < 5; x++) {
+            MapObject object = maze.objectAt(player.row + y - 2, player.col + x - 2);
+            if (object != null && object.team() == player.team &&
+                    (collected.contains(object.id()) || object.type() == TileType.GATE && gateOpen(player.team, object.number())))
+                view.setCharAt(y * 6 + x, TileType.PATH);
+        }
+        return view.toString();
     }
 
     /** Neither positions nor route tiles from the other route are sent during private exploration. */
@@ -84,6 +163,7 @@ public class GameState {
 
     /** Position reset only. Full question/progression reset belongs to the round-lifecycle milestone. */
     public synchronized void restart() {
+        pending.clear();
         for (Player player : players.values()) {
             int[] start = maze.spawn(player.team);
             player.row = start[0];

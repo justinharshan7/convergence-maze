@@ -73,6 +73,7 @@ public class ClientHandler implements Runnable {
             }
             case Protocol.MOVE: {
                 if (playerId > 0 && state.move(playerId, rest)) {
+                    send(Protocol.INTERACTION + " - CANCELLED Movement cancelled any pending question.");
                     Player p = state.getPlayer(playerId);
                     send(Protocol.VIEW + " " + p.row + " " + p.col + " " + state.viewFor(playerId));
                     if (state.isOnTrap(playerId)) {
@@ -96,15 +97,32 @@ public class ClientHandler implements Runnable {
                 break;
             }
             case Protocol.INTERACT:
-                // TODO: key interaction (Member 1 logic, Server part wiring)
+                interaction(state.interact(playerId));
                 break;
-            case Protocol.ANSWER:
-                // TODO: check the answer (key or clue). Key: wrong = try again, correct = KEY_FOUND.
-                //   Clue (ONE answer, asked once): correct = right path HINT, wrong = wrong path HINT
-                //   (to both players of the other team).
+            case Protocol.ANSWER: {
+                String[] answer = rest.split(" ", 2);
+                interaction(state.answer(playerId, answer[0], answer.length > 1 ? answer[1] : ""));
+                break;
+            }
+            case Protocol.CANCEL:
+                interaction(state.cancel(playerId, rest));
                 break;
             default:
                 System.out.println("Unknown message: " + line);
+        }
+    }
+
+    private void interaction(GameState.Interaction result) {
+        if (result.status().equals("QUESTION")) {
+            send(Protocol.QUESTION + " " + result.id() + " KEY " + result.text());
+            return;
+        }
+        send(Protocol.INTERACTION + " " + result.id() + " " + result.status() + " " + result.text());
+        if (result.status().equals("COLLECTED")) {
+            server.sendToTeam(result.team(), Protocol.KEY_FOUND + " " + result.team() + " " + result.key());
+            if (result.gateOpened()) server.sendToTeam(result.team(), Protocol.GATE_OPEN + " " + result.team() + " 1");
+            Player p = server.getState().getPlayer(playerId);
+            send(Protocol.VIEW + " " + p.row + " " + p.col + " " + server.getState().viewFor(playerId));
         }
     }
 

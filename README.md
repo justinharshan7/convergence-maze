@@ -19,8 +19,12 @@ Implemented:
   its player to the corresponding choice while subtracting 60 seconds.
 - Existing click-to-focus and chat-format fixes are preserved.
 
-**This is an exploration build, not a complete round.** All gates stay closed until
-key questions and rewards are connected. E does not yet ask questions. The timer
+**This is an exploration build, not a complete round.** On both routes, stand on
+keys 1-3 and press E for a private question in a nonmodal answer panel. Wrong answers
+allow unlimited retries without a time penalty. Collecting that route's three keys
+opens only its Gate 1. Cancel or move away to end an interaction; press E to reopen
+the same key's question. Other keys and clues report that they are not implemented.
+The timer
 shows 20:00 and responds to traps but does not count down. Lobby/Ready, final riddle,
 complete round reset, and heartbeat/reconnection are still to implement. Disconnected
 players retain their allocated slots; restart the server between exploratory sessions.

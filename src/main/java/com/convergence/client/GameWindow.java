@@ -6,6 +6,9 @@ import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
+import javax.swing.JButton;
+import javax.swing.JTextField;
+import javax.swing.JTextArea;
 import java.awt.BorderLayout;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
@@ -22,6 +25,11 @@ public class GameWindow extends JFrame {
     private final ChatPanel chatPanel;
     private final String playerName;
     private volatile int myId = -1;
+    private final JPanel questionPanel = new JPanel(new BorderLayout());
+    private final JTextArea prompt = new JTextArea(3, 30);
+    private final JTextField answer = new JTextField();
+    private final JLabel questionStatus = new JLabel();
+    private String questionId;
 
     public GameWindow(String host, String name) throws Exception {
         super("Convergence Maze - " + name);
@@ -38,6 +46,30 @@ public class GameWindow extends JFrame {
         add(top, BorderLayout.NORTH);
         add(mazePanel, BorderLayout.CENTER);
         add(chatPanel, BorderLayout.EAST);
+        prompt.setEditable(false);
+        prompt.setLineWrap(true);
+        prompt.setWrapStyleWord(true);
+        questionPanel.add(prompt, BorderLayout.NORTH);
+        JPanel controls = new JPanel(new BorderLayout());
+        controls.add(answer, BorderLayout.CENTER);
+        JButton submit = new JButton("Answer");
+        JButton cancel = new JButton("Cancel");
+        JPanel buttons = new JPanel();
+        buttons.add(submit); buttons.add(cancel);
+        controls.add(buttons, BorderLayout.EAST);
+        questionPanel.add(controls, BorderLayout.CENTER);
+        questionPanel.add(questionStatus, BorderLayout.SOUTH);
+        add(questionPanel, BorderLayout.SOUTH);
+        questionPanel.setVisible(false);
+        Runnable submitAnswer = () -> {
+            if (questionId != null) network.send(Protocol.ANSWER + " " + questionId + " " + answer.getText());
+        };
+        answer.addActionListener(e -> submitAnswer.run());
+        submit.addActionListener(e -> submitAnswer.run());
+        cancel.addActionListener(e -> {
+            if (questionId != null) network.send(Protocol.CANCEL + " " + questionId);
+            closeQuestion();
+        });
 
         mazePanel.setFocusable(true);
         mazePanel.addKeyListener(new KeyAdapter() {
@@ -83,10 +115,47 @@ public class GameWindow extends JFrame {
         return String.format("%d:%02d", seconds / 60, seconds % 60);
     }
 
+    private void closeQuestion() {
+        questionId = null;
+        questionPanel.setVisible(false);
+        revalidate();
+        mazePanel.requestFocusInWindow();
+    }
+
     /** Called from the network thread, so UI changes go through invokeLater. */
     private void onMessage(String line) {
         String[] p = line.split(" ", 4);
         switch (p[0]) {
+            case Protocol.QUESTION:
+                SwingUtilities.invokeLater(() -> {
+                    if (p[1].equals(questionId)) return;
+                    questionId = p[1];
+                    prompt.setText(p[3]);
+                    answer.setText("");
+                    questionStatus.setText("Answer here, or cancel and press E later.");
+                    questionPanel.setVisible(true);
+                    revalidate();
+                    answer.requestFocusInWindow();
+                });
+                break;
+            case Protocol.INTERACTION:
+                SwingUtilities.invokeLater(() -> {
+                    boolean current = p[1].equals(questionId) || p[1].equals("-");
+                    if (p[2].equals("RETRY") && current) {
+                        questionStatus.setText(p[3]);
+                        answer.selectAll();
+                        answer.requestFocusInWindow();
+                    } else if (current && (p[2].equals("CANCELLED") || p[2].equals("STALE") || p[2].equals("COLLECTED"))) {
+                        if (questionId != null) closeQuestion();
+                    }
+                    if (!p[2].equals("CANCELLED") || !p[1].equals("-")) chatPanel.addMessage("[game] " + p[3]);
+                });
+                break;
+            case Protocol.KEY_FOUND:
+            case Protocol.GATE_OPEN:
+                SwingUtilities.invokeLater(() -> chatPanel.addMessage("[game] " +
+                        (p[0].equals(Protocol.KEY_FOUND) ? "Collected key " : "Opened gate ") + p[2] + "."));
+                break;
             case Protocol.WELCOME: {
                 myId = Integer.parseInt(p[1]);
                 int team = Integer.parseInt(p[2]);

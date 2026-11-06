@@ -106,6 +106,97 @@ public class ServerIntegrationTest {
         mover.until("VIEW "); mover.until("HIDE_PLAYERS"); other.until("HIDE_PLAYERS");
     }
 
+    @Test public void bothRoutesSolvePrivateStableQuestionsWithFreeRetriesAndIndependentGates() throws Exception {
+        Client a = connect(); a.send("JOIN A"); a.until("HIDE_PLAYERS");
+        Client b = connect(); b.send("JOIN B"); b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS");
+        java.util.Set<String> prompts = new java.util.HashSet<>();
+        var maze = com.convergence.game.Maze.load();
+        for (int team = 0; team < 2; team++) {
+            Client me = team == 0 ? a : b, other = team == 0 ? b : a;
+            int[] position = maze.spawn(team);
+            for (int n = 1; n <= 3; n++) {
+                var key = maze.object(team, 'K', n);
+                walk(me, other, team, position, key.row(), key.col());
+                me.send("INTERACT");
+                String question = me.until("QUESTION ");
+                String[] fields = question.split(" ", 4);
+                assertEquals("KEY", fields[2]); assertTrue(prompts.add(fields[3]));
+                other.expectSilence();
+                other.send("ANSWER " + fields[1] + " wrong");
+                assertTrue(other.until("INTERACTION ").contains(" STALE "));
+                me.send("ANSWER forged wrong"); assertTrue(me.until("INTERACTION ").contains(" STALE "));
+                for (int retry = 0; retry < 5; retry++) {
+                    me.send("ANSWER " + fields[1] + " wrong");
+                    assertTrue(me.until("INTERACTION ").contains(" RETRY "));
+                }
+                me.send("INTERACT"); assertEquals(question, me.until("QUESTION "));
+                String correct = com.convergence.game.KeyProgressTest.solution(fields[3]);
+                me.send("ANSWER " + fields[1] + " " + correct);
+                assertTrue(me.until("INTERACTION ").contains(" COLLECTED "));
+                assertEquals("KEY_FOUND " + team + " " + n, me.until("KEY_FOUND "));
+                if (n == 3) assertEquals("GATE_OPEN " + team + " 1", me.until("GATE_OPEN "));
+                assertEquals('.', me.until("VIEW ").split(" ", 4)[3].split("/")[2].charAt(2));
+                me.send("ANSWER " + fields[1] + " " + correct);
+                assertTrue(me.until("INTERACTION ").contains(" STALE "));
+                me.expectSilence(); other.expectSilence();
+            }
+            var gate = maze.object(team, 'G', 1);
+            walk(me, other, team, position, gate.row(), gate.col());
+        }
+        assertEquals(6, prompts.size());
+        // The only penalty remains traps: six collections and all retries left 1200 seconds.
+        walk(a, b, 0, new int[]{10,8}, 4, 6);
+        a.send("MOVE RIGHT");
+        assertEquals("TIME 1140", a.until("TIME "));
+        assertEquals("TIME 1140", b.until("TIME "));
+    }
+
+    @Test public void socketMovementAndCancellationInvalidateIdsWithoutLeakingPrompts() throws Exception {
+        Client a = connect(); a.send("JOIN A"); a.until("HIDE_PLAYERS");
+        Client b = connect(); b.send("JOIN B"); b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS");
+        move(a,b,"DOWN"); a.send("INTERACT");
+        String[] first = a.until("QUESTION ").split(" ",4);
+        move(a,b,"UP");
+        a.send("ANSWER " + first[1] + " " + com.convergence.game.KeyProgressTest.solution(first[3]));
+        assertTrue(a.until("INTERACTION ").contains(" STALE "));
+        move(a,b,"DOWN"); a.send("INTERACT");
+        String[] second = a.until("QUESTION ").split(" ",4);
+        assertNotEquals(first[1], second[1]); assertEquals(first[3], second[3]);
+        a.send("CANCEL " + first[1]); assertTrue(a.until("INTERACTION ").contains(" STALE "));
+        a.send("CANCEL " + second[1]); assertTrue(a.until("INTERACTION ").contains(" CANCELLED "));
+        a.send("ANSWER " + second[1] + " " + com.convergence.game.KeyProgressTest.solution(second[3]));
+        assertTrue(a.until("INTERACTION ").contains(" STALE "));
+        a.expectSilence(); b.expectSilence();
+    }
+
+    private void walk(Client me, Client other, int team, int[] position, int row, int col) throws Exception {
+        var maze = com.convergence.game.Maze.load();
+        java.util.Map<String, String> parent = new java.util.HashMap<>();
+        java.util.Map<String, String> direction = new java.util.HashMap<>();
+        java.util.ArrayDeque<int[]> queue = new java.util.ArrayDeque<>();
+        String start = position[0] + "," + position[1], target = row + "," + col;
+        parent.put(start, ""); queue.add(position.clone());
+        int[][] deltas = {{-1,0},{1,0},{0,-1},{0,1}};
+        String[] names = {"UP","DOWN","LEFT","RIGHT"};
+        while (!queue.isEmpty()) {
+            int[] point = queue.remove(); String from = point[0] + "," + point[1];
+            for (int i = 0; i < 4; i++) {
+                int r = point[0] + deltas[i][0], c = point[1] + deltas[i][1];
+                String next = r + "," + c;
+                if (!maze.permits(team,r,c) || maze.tile(r,c) == 'T' || parent.containsKey(next)) continue;
+                // This slice only traverses gate 1 after collecting all its keys.
+                if (maze.tile(r,c) == 'G' && !next.equals(target) && !from.equals(start)) continue;
+                parent.put(next, from); direction.put(next, names[i]); queue.add(new int[]{r,c});
+            }
+        }
+        assertTrue("Reachable target " + target, parent.containsKey(target));
+        java.util.List<String> path = new java.util.ArrayList<>();
+        for (String cursor = target; !cursor.equals(start); cursor = parent.get(cursor)) path.add(direction.get(cursor));
+        java.util.Collections.reverse(path);
+        for (String step : path) move(me,other,step);
+        position[0] = row; position[1] = col;
+    }
+
     @Test public void concurrentSocketJoinsNeverExceedCapacity() throws Exception {
         List<Client> contenders = new ArrayList<>();
         for (int i=0;i<8;i++) contenders.add(connect());

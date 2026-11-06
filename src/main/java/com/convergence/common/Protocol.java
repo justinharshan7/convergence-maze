@@ -17,6 +17,8 @@ public class Protocol {
     public static final String MOVE = "MOVE";           // MOVE <UP|DOWN|LEFT|RIGHT>
     public static final String INTERACT = "INTERACT";   // player pressed E (key)
     public static final String ANSWER = "ANSWER";       // ANSWER <questionId> <text>  (key or clue answer)
+    public static final String CANCEL = "CANCEL";       // CANCEL <questionId>
+    public static final String INTERACTION = "INTERACTION"; // <id-or-> <status> <message>; requester only
     public static final String CHAT = "CHAT";           // CHAT <text>  (server sends: CHAT <name> <text> to everyone)
 
     // ---- Server -> Client ----
