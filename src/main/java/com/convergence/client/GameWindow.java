@@ -15,8 +15,8 @@ import java.awt.event.KeyEvent;
 
 /**
  * OWNER: Member 1. The player window: 5 x 5 view, chat, timer.
- * Already working: moving, chat, timer, trap message, fog-of-war view from the server.
- * TODO (Member 1): E key results (questions), hint panel, key counter, win / lose screens.
+ * Already working: movement, chat, time display, traps, key questions and server-filtered views.
+ * TODO (Member 1): clue hints, key counter, final puzzle, win/lose screens and round reset UI.
  */
 public class GameWindow extends JFrame {
     private final MazePanel mazePanel = new MazePanel();
@@ -207,7 +207,9 @@ public class GameWindow extends JFrame {
                 SwingUtilities.invokeLater(() -> chatPanel.addMessage("Game is full (2 players)."));
                 break;
             default:
-                // TODO: HINT, QUESTION, KEY_FOUND, GATE_OPEN, FINAL_PUZZLE, WIN, LOSE, RESTART
+
+                // Clue hints, final puzzle and round outcome/reset messages remain unfinished.
+
                 break;
         }
     }

@@ -2,8 +2,10 @@ package com.convergence.game;
 
 /**
  * OWNER: Member 1.
- * A purple clue box. Clue n is for choice n of the OTHER team. ONE question, asked ONCE: correct = right path hint, wrong = wrong path hint, sent to both players of the other team. The clue team knows its answer was wrong and can warn the others in chat.
- * TODO (Member 1): add fields and logic.
+ * Planned clue n helps choice n on the other route. One submitted answer sends
+ * a correct or incorrect path hint to that route's player. The answering player
+ * learns the result and can discuss it in chat.
+ * TODO (Member 1): implement one-shot clue questions and cross-route hints.
  */
 public class Clue {
 }

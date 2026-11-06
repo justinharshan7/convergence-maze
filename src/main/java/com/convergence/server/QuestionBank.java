@@ -11,9 +11,10 @@ import java.util.Random;
 /**
  * OWNER: Features part (Member 2 or 3).
  * Loads questions.txt (one per line: question|answer) and gives random ones.
- * Need about 30-40 questions: 18 for keys (9 per team), 6 for clues (1 per choice block), some for the final puzzle.
- * TODO: do not give the same question twice in one game, new set after restart,
- *   check an answer, separate lists for keys / clues / final puzzle.
+ * Supplies distinct key questions and checks answers on the server. GameState keeps
+ * each key's assignment stable; the current resource has 18 prompts, nine per route.
+ * TODO: question categories/content for clues and the final puzzle, and new assignments
+ *   when a full round reset is implemented.
  */
 public class QuestionBank {
     public static class Question {

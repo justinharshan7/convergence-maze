@@ -13,7 +13,8 @@ import java.net.Socket;
 
 /**
  * OWNER: Server part (Member 2 or 3). Reads messages from ONE client (one thread each).
- * TODO (Server part): INTERACT and ANSWER (call into Member 1's GameState), disconnect cleanup.
+ * Routes key interactions and answers through GameState.
+ * TODO (Server part): disconnect recovery and round-lifecycle integration.
  */
 public class ClientHandler implements Runnable {
     private final Socket socket;
@@ -92,7 +93,6 @@ public class ClientHandler implements Runnable {
                 Player p = state.getPlayer(playerId);
                 if (p != null && !rest.isEmpty()) {
                     server.broadcast(Protocol.CHAT + " " + p.name + " : " + rest);
-                    // TODO (Features part): ChatRelay
                 }
                 break;
             }
@@ -120,7 +120,10 @@ public class ClientHandler implements Runnable {
         send(Protocol.INTERACTION + " " + result.id() + " " + result.status() + " " + result.text());
         if (result.status().equals("COLLECTED")) {
             server.sendToTeam(result.team(), Protocol.KEY_FOUND + " " + result.team() + " " + result.key());
-            if (result.gateOpened()) server.sendToTeam(result.team(), Protocol.GATE_OPEN + " " + result.team() + " 1");
+            if (result.gateOpened()) {
+                server.sendToTeam(result.team(),
+                        Protocol.GATE_OPEN + " " + result.team() + " " + result.openedGate());
+            }
             Player p = server.getState().getPlayer(playerId);
             send(Protocol.VIEW + " " + p.row + " " + p.col + " " + server.getState().viewFor(playerId));
         }

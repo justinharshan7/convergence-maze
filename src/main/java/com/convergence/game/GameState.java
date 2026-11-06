@@ -9,8 +9,8 @@ import java.util.Map;
 
 /**
  * OWNER: Harshan. Authoritative two-player map exploration foundation.
- * TODO: question rewards, gate unlocking, clue consumption, round phases and complete reset.
- * Keys 1-3 unlock only their own route's first gate.
+ * TODO: clue consumption, round phases and complete reset.
+ * Each group of three keys unlocks only its own route's corresponding gate.
  */
 public class GameState {
     private final Maze maze = Maze.load();
@@ -22,14 +22,34 @@ public class GameState {
     private final Map<Integer, Pending> pending = new HashMap<>();
     private long nextQuestion = 1;
     private record Pending(String id, MapObject key) {}
-    public record Interaction(String id, String status, String text, int team, int key, boolean gateOpened) {}
+    public record Interaction(String id, String status, String text, int team, int key,
+                              boolean gateOpened) {
+
+        // Identify the gate unlocked by this reward; zero means no gate opened.
+
+        public int openedGate() {
+            return gateOpened ? gateForKey(key) : 0;
+        }
+    }
 
     public GameState() { this(loadBank()); }
     public GameState(QuestionBank bank) {
         this.bank = bank;
-        List<QuestionBank.Question> questions = bank.distinct(6);
-        for (int team = 0; team < 2; team++) for (int n = 1; n <= 3; n++)
-            assignments.put(maze.object(team, TileType.KEY, n).id(), questions.get(team * 3 + n - 1));
+        assignKeyQuestions();
+    }
+
+    // Keep one distinct question per route/key for this game state's lifetime.
+
+    private void assignKeyQuestions() {
+        int keysPerRoute = GameConfig.KEYS_PER_TEAM;
+        List<QuestionBank.Question> questions = bank.distinct(
+                GameConfig.MAX_PLAYERS * keysPerRoute);
+        for (int team = 0; team < GameConfig.MAX_PLAYERS; team++) {
+            for (int number = 1; number <= keysPerRoute; number++) {
+                String keyId = maze.object(team, TileType.KEY, number).id();
+                assignments.put(keyId, questions.get(team * keysPerRoute + number - 1));
+            }
+        }
     }
     private static QuestionBank loadBank() {
         QuestionBank bank = new QuestionBank();
@@ -39,19 +59,32 @@ public class GameState {
     private Interaction feedback(String id, String status, String text) {
         return new Interaction(id, status, text, -1, 0, false);
     }
+    private static int gateForKey(int keyNumber) {
+        return (keyNumber - 1) / GameConfig.KEYS_PER_GATE + 1;
+    }
+
+    // Check the keys required by this gate on this route only.
+
     public synchronized boolean gateOpen(int team, int number) {
-        if (number != 1) return false;
-        for (int n = 1; n <= 3; n++) if (!collected.contains(maze.object(team, TileType.KEY, n).id())) return false;
+        if (team < 0 || team >= GameConfig.MAX_PLAYERS
+                || number < 1 || number > GameConfig.GATES_PER_TEAM) return false;
+        int firstKey = (number - 1) * GameConfig.KEYS_PER_GATE + 1;
+        for (int key = firstKey; key < firstKey + GameConfig.KEYS_PER_GATE; key++) {
+            if (!collected.contains(maze.object(team, TileType.KEY, key).id())) return false;
+        }
         return true;
     }
+
+    // Offer a question only for an uncollected key under the requesting player.
+
     public synchronized Interaction interact(int playerId) {
         Player p = players.get(playerId);
         if (p == null) return feedback("-", "STALE", "Join before interacting.");
         MapObject key = maze.objectAt(p.row, p.col);
         if (key == null) return feedback("-", "EMPTY", "Stand on a key tile and press E.");
         if (key.team() != p.team) return feedback("-", "STALE", "This object belongs to the other route.");
-        if (key.type() == TileType.CLUE || key.type() == TileType.KEY && key.number() > 3)
-            return feedback("-", "UNSUPPORTED", "This key or clue is not implemented yet.");
+        if (key.type() == TileType.CLUE)
+            return feedback("-", "UNSUPPORTED", "Clue interactions are not implemented yet.");
         if (key.type() != TileType.KEY || collected.contains(key.id()))
             return feedback("-", "EMPTY", "No uncollected supported key here.");
         Pending active = pending.get(playerId);
@@ -67,21 +100,29 @@ public class GameState {
         pending.remove(playerId);
         return feedback(id, "CANCELLED", "Question cancelled. Press E to try again.");
     }
+
+    // Recheck ownership and position before checking the answer or granting a reward.
+
     public synchronized Interaction answer(int playerId, String id, String text) {
         Player p = players.get(playerId);
         Pending active = pending.get(playerId);
         if (p == null || active == null || !active.id.equals(id))
             return feedback(id, "STALE", "Question is no longer active.");
         MapObject key = active.key;
-        if (key.team() != p.team || p.row != key.row() || p.col != key.col() || collected.contains(key.id())) {
+        if (key.team() != p.team || p.row != key.row() || p.col != key.col()
+                || collected.contains(key.id())) {
             pending.remove(playerId);
             return feedback(id, "STALE", "Stand on the key and press E again.");
         }
-        if (!bank.check(assignments.get(key.id()), text)) return feedback(id, "RETRY", "Incorrect. Try again; no penalty.");
-        boolean wasOpen = gateOpen(p.team, 1);
+        if (!bank.check(assignments.get(key.id()), text)) {
+            return feedback(id, "RETRY", "Incorrect. Try again; no penalty.");
+        }
+        int gate = gateForKey(key.number());
+        boolean wasOpen = gateOpen(p.team, gate);
         collected.add(key.id());
         pending.remove(playerId);
-        return new Interaction(id, "COLLECTED", "Key collected.", p.team, key.number(), !wasOpen && gateOpen(p.team, 1));
+        return new Interaction(id, "COLLECTED", "Key collected.", p.team, key.number(),
+                !wasOpen && gateOpen(p.team, gate));
     }
 
     public synchronized boolean isFull() { return players.size() >= GameConfig.MAX_PLAYERS; }
@@ -136,12 +177,20 @@ public class GameState {
     public synchronized String viewFor(int playerId) {
         Player player = players.get(playerId);
         if (player == null) return "";
-        StringBuilder view = new StringBuilder(maze.viewAround(player.team, player.row, player.col, GameConfig.VIEW_RADIUS));
-        for (int y = 0; y < 5; y++) for (int x = 0; x < 5; x++) {
-            MapObject object = maze.objectAt(player.row + y - 2, player.col + x - 2);
-            if (object != null && object.team() == player.team &&
-                    (collected.contains(object.id()) || object.type() == TileType.GATE && gateOpen(player.team, object.number())))
-                view.setCharAt(y * 6 + x, TileType.PATH);
+        int radius = GameConfig.VIEW_RADIUS;
+        int size = 2 * radius + 1;
+        StringBuilder view = new StringBuilder(
+                maze.viewAround(player.team, player.row, player.col, radius));
+
+        // Overlay progress only on this route, preserving the maze's visibility mask.
+
+        for (int y = 0; y < size; y++) for (int x = 0; x < size; x++) {
+            MapObject object = maze.objectAt(player.row + y - radius, player.col + x - radius);
+            if (object != null && object.team() == player.team
+                    && (collected.contains(object.id()) || object.type() == TileType.GATE
+                    && gateOpen(player.team, object.number()))) {
+                view.setCharAt(y * (size + 1) + x, TileType.PATH);
+            }
         }
         return view.toString();
     }
