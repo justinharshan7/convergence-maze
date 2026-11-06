@@ -101,9 +101,11 @@ public class ServerIntegrationTest {
         b.expectSilence();
     }
 
-    private void move(Client mover, Client other, String direction) throws Exception {
+    private String move(Client mover, Client other, String direction) throws Exception {
         mover.send("MOVE " + direction);
-        mover.until("VIEW "); mover.until("HIDE_PLAYERS"); other.until("HIDE_PLAYERS");
+        String view = mover.until("VIEW ");
+        mover.until("HIDE_PLAYERS"); other.until("HIDE_PLAYERS");
+        return view;
     }
 
     @Test public void bothRoutesSolvePrivateStableQuestionsWithFreeRetriesAndIndependentGates() throws Exception {
@@ -111,12 +113,24 @@ public class ServerIntegrationTest {
         Client b = connect(); b.send("JOIN B"); b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS");
         java.util.Set<String> prompts = new java.util.HashSet<>();
         var maze = com.convergence.game.Maze.load();
+        int[][] positions = {maze.spawn(0), maze.spawn(1)};
         for (int team = 0; team < 2; team++) {
             Client me = team == 0 ? a : b, other = team == 0 ? b : a;
-            int[] position = maze.spawn(team);
-            for (int n = 1; n <= 3; n++) {
+            int[] position = positions[team];
+            for (int n = 1; n <= 9; n++) {
+                int openedGates = (n - 1) / 3;
+                if (n % 3 == 0) {
+                    var closedGate = maze.object(team, 'G', n / 3);
+                    int offset = (closedGate.number() == 2 ? 1 : -1) * (team == 0 ? 1 : -1);
+                    String before = walk(me, other, team, position, closedGate.row(),
+                            closedGate.col() + offset, openedGates);
+                    assertEquals((char) ('a' + closedGate.number() - 1),
+                            before.split(" ", 4)[3].split("/")[2].charAt(offset < 0 ? 3 : 1));
+                    me.send("MOVE " + (offset < 0 ? "RIGHT" : "LEFT"));
+                    me.expectSilence(); other.expectSilence();
+                }
                 var key = maze.object(team, 'K', n);
-                walk(me, other, team, position, key.row(), key.col());
+                walk(me, other, team, position, key.row(), key.col(), openedGates);
                 me.send("INTERACT");
                 String question = me.until("QUESTION ");
                 String[] fields = question.split(" ", 4);
@@ -134,21 +148,35 @@ public class ServerIntegrationTest {
                 me.send("ANSWER " + fields[1] + " " + correct);
                 assertTrue(me.until("INTERACTION ").contains(" COLLECTED "));
                 assertEquals("KEY_FOUND " + team + " " + n, me.until("KEY_FOUND "));
-                if (n == 3) assertEquals("GATE_OPEN " + team + " 1", me.until("GATE_OPEN "));
-                assertEquals('.', me.until("VIEW ").split(" ", 4)[3].split("/")[2].charAt(2));
+                if (n % 3 == 0) {
+                    assertEquals("GATE_OPEN " + team + " " + n / 3, me.until("GATE_OPEN "));
+                }
+                assertFloorView(me.until("VIEW "));
                 me.send("ANSWER " + fields[1] + " " + correct);
                 assertTrue(me.until("INTERACTION ").contains(" STALE "));
                 me.expectSilence(); other.expectSilence();
+                if (n % 3 == 0) {
+                    var gate = maze.object(team, 'G', n / 3);
+                    assertFloorView(walk(me, other, team, position,
+                            gate.row(), gate.col(), n / 3));
+                }
             }
-            var gate = maze.object(team, 'G', 1);
-            walk(me, other, team, position, gate.row(), gate.col());
         }
-        assertEquals(6, prompts.size());
-        // The only penalty remains traps: six collections and all retries left 1200 seconds.
-        walk(a, b, 0, new int[]{10,8}, 4, 6);
+        assertEquals(18, prompts.size());
+
+        // All collections and retries leave 1200 seconds; only the trap takes one minute.
+
+        walk(a, b, 0, positions[0], 4, 6, 3);
         a.send("MOVE RIGHT");
         assertEquals("TIME 1140", a.until("TIME "));
         assertEquals("TIME 1140", b.until("TIME "));
+    }
+
+    private void assertFloorView(String message) {
+        String[] rows = message.split(" ", 4)[3].split("/");
+        assertEquals(5, rows.length);
+        for (String row : rows) assertEquals(5, row.length());
+        assertEquals('.', rows[2].charAt(2));
     }
 
     @Test public void socketMovementAndCancellationInvalidateIdsWithoutLeakingPrompts() throws Exception {
@@ -169,7 +197,10 @@ public class ServerIntegrationTest {
         a.expectSilence(); b.expectSilence();
     }
 
-    private void walk(Client me, Client other, int team, int[] position, int row, int col) throws Exception {
+    // Find a trap-free path using only gates already opened by this route.
+
+    private String walk(Client me, Client other, int team, int[] position, int row, int col,
+                        int openedGates) throws Exception {
         var maze = com.convergence.game.Maze.load();
         java.util.Map<String, String> parent = new java.util.HashMap<>();
         java.util.Map<String, String> direction = new java.util.HashMap<>();
@@ -184,17 +215,22 @@ public class ServerIntegrationTest {
                 int r = point[0] + deltas[i][0], c = point[1] + deltas[i][1];
                 String next = r + "," + c;
                 if (!maze.permits(team,r,c) || maze.tile(r,c) == 'T' || parent.containsKey(next)) continue;
-                // This slice only traverses gate 1 after collecting all its keys.
-                if (maze.tile(r,c) == 'G' && !next.equals(target) && !from.equals(start)) continue;
+                var object = maze.objectAt(r, c);
+                if (object != null && object.type() == 'G'
+                        && object.number() > openedGates) continue;
                 parent.put(next, from); direction.put(next, names[i]); queue.add(new int[]{r,c});
             }
         }
         assertTrue("Reachable target " + target, parent.containsKey(target));
         java.util.List<String> path = new java.util.ArrayList<>();
-        for (String cursor = target; !cursor.equals(start); cursor = parent.get(cursor)) path.add(direction.get(cursor));
+        for (String cursor = target; !cursor.equals(start); cursor = parent.get(cursor)) {
+            path.add(direction.get(cursor));
+        }
         java.util.Collections.reverse(path);
-        for (String step : path) move(me,other,step);
+        String view = null;
+        for (String step : path) view = move(me, other, step);
         position[0] = row; position[1] = col;
+        return view;
     }
 
     @Test public void concurrentSocketJoinsNeverExceedCapacity() throws Exception {

@@ -36,7 +36,8 @@ public class MazePanel extends JPanel {
         setPreferredSize(new Dimension(SIZE * TILE, SIZE * TILE));
         setMinimumSize(new Dimension(0, 0));
 
-        // NEW: clicking the maze gives it the keyboard focus
+        // Clicking the maze gives it keyboard focus.
+
         addMouseListener(new java.awt.event.MouseAdapter() {
             @Override
             public void mousePressed(java.awt.event.MouseEvent e) {

@@ -15,37 +15,93 @@ public class KeyProgressTest {
         }
     }
 
-    @Test public void bothRoutesRequireTheirOwnThreeDistinctKeysAndRenderProgress() throws Exception {
+    @Test public void bothRoutesRequireTheirOwnNineDistinctKeysAndRenderProgress() throws Exception {
         GameState state = new GameState();
         Maze maze = Maze.load();
         Player a = state.addPlayer("A"), b = state.addPlayer("B");
         Set<String> prompts = new HashSet<>();
         for (Player p : List.of(a, b)) {
-            for (int n = 1; n <= 3; n++) {
+            for (int n = 1; n <= 9; n++) {
                 MapObject key = maze.object(p.team, TileType.KEY, n);
                 p.row = key.row(); p.col = key.col();
                 var question = state.interact(p.id);
                 assertTrue(prompts.add(question.text()));
                 assertEquals(question, state.interact(p.id));
-                for (int i = 0; i < 20; i++) assertEquals("RETRY", state.answer(p.id, question.id(), "wrong").status());
-                assertEquals("STALE", state.answer(p == a ? b.id : a.id, question.id(), solution(question.text())).status());
+                for (int i = 0; i < 20; i++) {
+                    assertEquals("RETRY", state.answer(p.id, question.id(), "wrong").status());
+                }
+                assertEquals(question, state.interact(p.id));
+                assertEquals("STALE", state.answer(p == a ? b.id : a.id,
+                        question.id(), solution(question.text())).status());
                 assertEquals("STALE", state.answer(p.id, "forged", "anything").status());
                 var result = state.answer(p.id, question.id(), solution(question.text()));
                 assertEquals("COLLECTED", result.status());
-                assertEquals(n == 3, result.gateOpened());
+                assertEquals(n % 3 == 0, result.gateOpened());
+                assertEquals(n % 3 == 0 ? n / 3 : 0, result.openedGate());
                 assertEquals('.', state.viewFor(p.id).split("/")[2].charAt(2));
-                assertEquals("STALE", state.answer(p.id, question.id(), solution(question.text())).status());
+                assertEquals("STALE", state.answer(p.id, question.id(),
+                        solution(question.text())).status());
                 assertEquals("EMPTY", state.interact(p.id).status());
-                assertEquals(n == 3, state.gateOpen(p.team, 1));
-                if (p == a) assertFalse(state.gateOpen(b.team, 1));
+                for (int gate = 1; gate <= 3; gate++) {
+                    assertEquals(n >= gate * 3, state.gateOpen(p.team, gate));
+                    if (p == a) assertFalse(state.gateOpen(b.team, gate));
+                }
+                if (n % 3 == 0) assertGatePassage(state, maze, p, n / 3, true);
             }
-            MapObject gate = maze.object(p.team, TileType.GATE, 1);
-            p.row = gate.row(); p.col = gate.col() + (p.team == 0 ? -1 : 1);
-            assertTrue(state.move(p.id, p.team == 0 ? "RIGHT" : "LEFT"));
-            assertEquals('.', state.viewFor(p.id).split("/")[2].charAt(2));
-            assertFalse(state.gateOpen(p.team, 2));
         }
-        assertEquals(6, prompts.size());
+        assertEquals(18, prompts.size());
+    }
+
+    // Test missing keys in every group without relying on the map's stage order.
+
+    @Test public void eachGateRequiresItsExactKeySetEvenWhenCollectedOutOfOrder() throws Exception {
+        for (int team = 0; team < 2; team++) {
+            for (int requiredGate = 1; requiredGate <= 3; requiredGate++) {
+                GameState state = new GameState();
+                Maze maze = Maze.load();
+                Player a = state.addPlayer("A"), b = state.addPlayer("B");
+                Player player = team == 0 ? a : b;
+                int missingKey = requiredGate * 3 - 1;
+                for (int number = 9; number >= 1; number--) {
+                    if (number == missingKey) continue;
+                    collect(state, maze, player, number);
+                }
+                assertGatePassage(state, maze, player, requiredGate, false);
+                for (int gate = 1; gate <= 3; gate++) {
+                    assertEquals(gate != requiredGate, state.gateOpen(team, gate));
+                    assertFalse(state.gateOpen(1 - team, gate));
+                }
+                var reward = collect(state, maze, player, missingKey);
+                assertEquals(requiredGate, reward.openedGate());
+                assertGatePassage(state, maze, player, requiredGate, true);
+                assertFalse(state.gateOpen(team, 0));
+                assertFalse(state.gateOpen(team, 4));
+            }
+        }
+    }
+
+    private GameState.Interaction collect(GameState state, Maze maze, Player player, int number)
+            throws Exception {
+        MapObject key = maze.object(player.team, TileType.KEY, number);
+        player.row = key.row(); player.col = key.col();
+        var question = state.interact(player.id);
+        var reward = state.answer(player.id, question.id(), solution(question.text()));
+        assertEquals("COLLECTED", reward.status());
+        return reward;
+    }
+
+    // Approach each mirrored gate from the corridor used by its route.
+
+    private void assertGatePassage(GameState state, Maze maze, Player player, int number,
+                                   boolean open) {
+        MapObject gate = maze.object(player.team, TileType.GATE, number);
+        player.row = gate.row();
+        player.col = gate.col() + (player.team == 0 ? -1 : 1);
+        String[] before = state.viewFor(player.id).split("/");
+        assertEquals(open ? '.' : (char) ('a' + number - 1),
+                before[2].charAt(player.team == 0 ? 3 : 1));
+        assertEquals(open, state.move(player.id, player.team == 0 ? "RIGHT" : "LEFT"));
+        if (open) assertEquals('.', state.viewFor(player.id).split("/")[2].charAt(2));
     }
 
     @Test public void movementCancellationOffTileAndStaleIdsCannotRewardOrCancelNewQuestion() throws Exception {
@@ -64,7 +120,7 @@ public class KeyProgressTest {
         assertEquals("CANCELLED", state.cancel(p.id, third.id()).status());
         assertEquals("STALE", state.answer(p.id, third.id(), solution(third.text())).status());
         Maze maze = Maze.load();
-        for (MapObject object : List.of(maze.object(0, TileType.KEY, 4), maze.object(0, TileType.CLUE, 1))) {
+        for (MapObject object : List.of(maze.object(0, TileType.CLUE, 1))) {
             p.row = object.row(); p.col = object.col();
             assertEquals("UNSUPPORTED", state.interact(p.id).status());
         }
@@ -73,10 +129,21 @@ public class KeyProgressTest {
         assertEquals("STALE", state.interact(p.id).status());
     }
 
-    @Test public void questionBankLoadsSixValidatedDistinctPromptsAndChecksNormalizedAnswers() throws Exception {
+    @Test public void questionBankLoadsEighteenDistinctPromptsAndChecksNormalizedAnswers()
+            throws Exception {
         QuestionBank bank = new QuestionBank(); bank.load(); bank.load();
-        var questions = bank.distinct(6);
-        assertEquals(6, questions.stream().map(q -> q.text).distinct().count());
-        for (var q : questions) assertTrue(bank.check(q, " " + q.answer.toUpperCase(Locale.ROOT) + " "));
+        var questions = bank.distinct(18);
+        assertEquals(18, questions.stream().map(q -> q.text).distinct().count());
+        for (var q : questions) {
+            assertFalse(q.text.isBlank());
+            assertFalse(q.answer.isBlank());
+            assertTrue(bank.check(q, " " + q.answer.toUpperCase(Locale.ROOT) + " "));
+        }
+        try {
+            bank.distinct(19);
+            fail("Insufficient question content must fail instead of reusing prompts");
+        } catch (IllegalStateException expected) {
+            assertTrue(expected.getMessage().contains("Not enough"));
+        }
     }
 }

@@ -13,7 +13,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * OWNER: Server part (Member 2 or 3). Accepts clients, one thread per client.
  * Run this first, then run ClientMain twice.
  * TODO (Server part): lobby (wait for 2 ready players, then START), disconnect handling,
- *   restart, send only what each team may see (fog of war).
+ *   and full round restart. GameState and ClientHandler already filter views/positions.
  */
 public class GameServer {
     private final int port;
@@ -48,7 +48,7 @@ public class GameServer {
         for (ClientHandler c : clients) c.send(message);
     }
 
-    /** Only to the players of one team (positions, traps, hints: the other team must not see them). */
+    /** Route-only rewards and trap notifications. Centre positions use per-player filtering. */
     public void sendToTeam(int team, String message) {
         for (ClientHandler c : clients) {
             if (c.getTeam() == team) c.send(message);

@@ -1,8 +1,20 @@
 # OWNER: Features part. One question per line:  question|answer   (answer is lower case)
-# Need about 30-40 questions: 18 for keys, 6 for clues, some for the final puzzle.
+# Current content: 18 distinct key prompts. Clue/final-puzzle content remains unfinished.
 I point north but take you south. What am I?|compass
 What has keys but cannot open locks?|piano
 2 + 3 * 4 = ?|14
 What comes next: 2, 4, 8, 16, ?|32
 How many sides does a triangle have?|3
 What is the opposite of east?|west
+How many minutes are in one hour?|60
+What is 9 multiplied by 7?|63
+How many sides does a hexagon have?|6
+What is the square root of 81?|9
+What is 100 divided by 4?|25
+Which planet is known as the Red Planet?|mars
+What is the chemical symbol for oxygen?|o
+What is frozen water called?|ice
+How many letters are in the English alphabet?|26
+What comes next: 1, 3, 5, 7, ?|9
+What is the opposite of north?|south
+How many days are in a leap year?|366

@@ -5,7 +5,7 @@ The agreed game now has **two players**, one on each route; both win or lose tog
 Java 17+, Maven, Swing, TCP port 5000. No application runtime libraries are required;
 JUnit is used only for development tests.
 
-## Current milestone: two-player map foundation
+## Current milestone: two-player key and gate progression
 
 Implemented:
 
@@ -18,16 +18,22 @@ Implemented:
 - Movement/walls, closed-gate collision, cross-player chat, and a trap returning only
   its player to the corresponding choice while subtracting 60 seconds.
 - Existing click-to-focus and chat-format fixes are preserved.
+- All nine keys and three gates on each route: server-checked answers, exactly-once
+  collection, route-specific gate requirements and floor views for completed objects.
 
 **This is an exploration build, not a complete round.** On both routes, stand on
-keys 1-3 and press E for a private question in a nonmodal answer panel. Wrong answers
-allow unlimited retries without a time penalty. Collecting that route's three keys
-opens only its Gate 1. Cancel or move away to end an interaction; press E to reopen
-the same key's question. Other keys and clues report that they are not implemented.
-The timer
-shows 20:00 and responds to traps but does not count down. Lobby/Ready, final riddle,
+keys 1-9 and press E for a private question in a nonmodal answer panel. All 18 keys
+have distinct questions assigned for the lifetime of the server's game state.
+Wrong answers allow unlimited retries without a time penalty. Each route's keys
+{1,2,3}, {4,5,6} and {7,8,9} open only its gates 1, 2 and 3 respectively.
+Cancel or move away to end an interaction; press E to reopen the same key's question.
+Clue interactions explicitly report that they are not implemented.
+The timer shows 20:00 and responds to traps but does not count down. Lobby/Ready, final riddle,
 complete round reset, and heartbeat/reconnection are still to implement. Disconnected
 players retain their allocated slots; restart the server between exploratory sessions.
+
+User-confirmed manual checks: collecting keys 1-9 and opening Gates 1-3 on both routes.
+This confirmation does not cover other manual checks; see the hand-off checklist.
 
 ## Run in Windows / IntelliJ
 
@@ -51,30 +57,33 @@ java -cp target/classes com.convergence.client.ClientMain 127.0.0.1 PlayerA
 Run the server and each client in separate terminals. Swing requires a graphical display.
 Tests launch temporary servers on OS-assigned ports and do not need a display or port 5000.
 
-## Agreed target rules (features beyond this milestone)
+## Agreed rules and remaining features
 
-- Stand on a key/clue tile and press E. Correct key answers collect that key;
-  wrong answers allow unlimited retries without a penalty.
+- Implemented for all nine keys on each route: stand on your own key tile and press E.
+  Only that player can submit its active answer while still on the tile. Correct answers
+  collect once; wrong answers retain the question for unlimited retries without a penalty.
 - Each route's keys 1–3, 4–6 and 7–9 unlock gates 1, 2 and 3 respectively.
-- **A's Clue n helps B's Choice n; B's Clue n helps A's Choice n.** Submit once per
+- Not implemented: **A's Clue n helps B's Choice n; B's Clue n helps A's Choice n.** Submit once per
   clue per round, then disable it. Correct answer sends a correct direction to the other
   player; wrong answer sends a wrong direction. The answering player learns the outcome
   and may discuss it in chat. Only stepping on a trap costs a minute.
 - Choices are plain junctions/checkpoints. No lives or rescue systems. Chat stays open.
-- Server countdown starts at 20 minutes when both players are Ready.
-- Both finish their route and reach the shared centre, where they can see each other
-  and solve one shared riddle, shown with a blank for each answer letter.
-- Detect a disconnected client, pause gameplay/timer, reserve its session for 30 seconds
+- Not implemented: Ready/lobby and a countdown starting at 20 minutes when both are Ready.
+- Implemented: both routes can reach the shared centre after opening their three gates;
+  the other player is visible there only within the 5 x 5 view. Not implemented: the shared
+  final riddle, shown with a blank for each answer letter, and cooperative win/lose handling.
+- Not implemented: detect a disconnected client, pause gameplay/timer, reserve its session for 30 seconds
   and recover authoritative progress on reconnection. A reconnect timeout or time expiry
   ends the round. Return to the lobby; both must be connected and Ready for another round.
-- New round: same map, reset progress and new question assignments.
+- Not implemented: a new round using the same map with reset progress and new questions.
+  The current restart helper resets positions and pending interactions only.
 
 ## Team starting points
 
 | Owner | Files / next task |
 |---|---|
-| Harshan | `game/*`, map resources, UI classes except `NetworkClient`; next integrate one key/gate sequence and cross-player clue |
-| Networking owner (Rathishan or Anusikan) | `GameServer`, `ClientHandler`, `Lobby`, `NetworkClient`; agree Ready, interaction routing and recovery contracts |
+| Harshan | `game/*`, map resources, UI classes except `NetworkClient`; all keys/gates integrated; owns visibility rules and which updates reach which player/route, coordinating routing integration with networking; cross-player clues remain next |
+| Networking owner (Rathishan or Anusikan) | `GameServer`, `ClientHandler`, `Lobby`, `NetworkClient`; transport and handler wiring implement Harshan's visibility/update-routing requirements; coordinate Ready and recovery contracts |
 | Features owner (other teammate) | `GameTimer`, `QuestionBank`, `ChatRelay`, `questions.txt`; question assignment/checking, countdown and reset contracts |
 | Shared | Coordinate `Protocol.java`, `GameConfig.java` and test/dependency changes before parallel work |
 
