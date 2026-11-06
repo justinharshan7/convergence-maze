@@ -4,3 +4,5 @@ I point north but take you south. What am I?|compass
 What has keys but cannot open locks?|piano
 2 + 3 * 4 = ?|14
 What comes next: 2, 4, 8, 16, ?|32
+How many sides does a triangle have?|3
+What is the opposite of east?|west

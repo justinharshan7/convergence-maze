@@ -30,6 +30,7 @@ public class QuestionBank {
     private final Random random = new Random();
 
     public void load() throws IOException {
+        questions.clear();
         InputStream in = QuestionBank.class.getResourceAsStream("/questions.txt");
         if (in == null) throw new IOException("questions.txt not found");
         try (BufferedReader br = new BufferedReader(new InputStreamReader(in))) {
@@ -51,5 +52,19 @@ public class QuestionBank {
 
     public boolean check(Question q, String given) {
         return q.answer.equals(given.trim().toLowerCase());
+    }
+
+    /** Sample through the existing service, without replacement; fail instead of reusing prompts. */
+    public List<Question> distinct(int count) {
+        List<Question> pool = questions.stream().filter(q -> !q.text.isBlank() && !q.answer.isBlank())
+                .collect(java.util.stream.Collectors.toMap(q -> q.text, q -> q, (a, b) -> a))
+                .values().stream().toList();
+        if (pool.size() < count) throw new IllegalStateException("Not enough distinct validated questions");
+        if (count == 0) return List.of();
+        List<Question> candidates = new ArrayList<>(pool);
+        java.util.Collections.shuffle(candidates, random);
+        Question first = random();
+        if (candidates.remove(first)) candidates.add(0, first);
+        return List.copyOf(candidates.subList(0, count));
     }
 }

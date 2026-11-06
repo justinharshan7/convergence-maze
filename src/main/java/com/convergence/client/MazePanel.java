@@ -6,17 +6,21 @@ import com.convergence.game.TileType;
 import javax.swing.JPanel;
 import java.awt.Color;
 import java.awt.Dimension;
+import java.awt.FontMetrics;
 import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.Insets;
+import java.awt.RenderingHints;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * OWNER: Member 1. Draws ONLY the 9 x 9 window around the player (fog of war).
- * The player is always in the middle. The teammate is drawn if inside the window.
- * TODO (Member 1): nicer tiles, numbered keys/gates, animations.
+ * OWNER: Member 1. Draws ONLY the 5 x 5 window around the player (fog of war).
+ * The player stays in the middle. The other player is drawn only when permitted by the server.
+ * TODO (Member 1): progress counters and animations.
  */
 public class MazePanel extends JPanel {
-    private static final int TILE = 48;
+    private static final int TILE = 80;
     private static final int RADIUS = GameConfig.VIEW_RADIUS;
     private static final int SIZE = 2 * RADIUS + 1;
 
@@ -30,6 +34,7 @@ public class MazePanel extends JPanel {
             for (int c = 0; c < SIZE; c++) view[r][c] = TileType.WALL;
         }
         setPreferredSize(new Dimension(SIZE * TILE, SIZE * TILE));
+        setMinimumSize(new Dimension(0, 0));
 
         // NEW: clicking the maze gives it the keyboard focus
         addMouseListener(new java.awt.event.MouseAdapter() {
@@ -45,7 +50,7 @@ public class MazePanel extends JPanel {
         repaint();
     }
 
-    /** data = the 9 rows joined with '/'. */
+    /** data = the 5 rows joined with '/'. */
     public void setView(int row, int col, String data) {
         myRow = row;
         myCol = col;
@@ -64,8 +69,13 @@ public class MazePanel extends JPanel {
         repaint();
     }
 
+    public void clearPlayers() {
+        mates.clear();
+        repaint();
+    }
+
     private Color colorOf(char t) {
-        switch (t) {
+        switch (TileType.kind(t)) {
             case TileType.WALL: return new Color(34, 100, 34);
             case TileType.KEY: return new Color(240, 190, 30);
             case TileType.GATE: return new Color(120, 150, 200);
@@ -80,23 +90,61 @@ public class MazePanel extends JPanel {
     @Override
     protected void paintComponent(Graphics g) {
         super.paintComponent(g);
+        Insets insets = getInsets();
+        int width = getWidth() - insets.left - insets.right;
+        int height = getHeight() - insets.top - insets.bottom;
+        int side = Math.min(width, height);
+        if (side <= 0) return;
+
+        // Keep drawing in tile coordinates so labels and markers scale together.
+        Graphics2D grid = (Graphics2D) g.create();
+        try {
+            grid.translate(insets.left + (width - side) / 2.0,
+                    insets.top + (height - side) / 2.0);
+            double scale = side / (double) (SIZE * TILE);
+            grid.scale(scale, scale);
+            grid.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
+                    RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            paintGrid(grid);
+        } finally {
+            grid.dispose();
+        }
+    }
+
+    private void drawLabel(Graphics2D g, String text, int row, int col) {
+        FontMetrics metrics = g.getFontMetrics();
+        g.drawString(text, col * TILE + (TILE - metrics.stringWidth(text)) / 2,
+                row * TILE + (TILE - metrics.getHeight()) / 2 + metrics.getAscent());
+    }
+
+    private void paintGrid(Graphics2D g) {
         for (int r = 0; r < SIZE; r++) {
             for (int c = 0; c < SIZE; c++) {
                 g.setColor(colorOf(view[r][c]));
                 g.fillRect(c * TILE, r * TILE, TILE, TILE);
+                char kind = TileType.kind(view[r][c]);
+                int number = TileType.number(view[r][c]);
+                if (number > 0) {
+                    g.setColor(Color.BLACK);
+                    String prefix = kind == TileType.KEY ? "K" : kind == TileType.GATE ? "G" : "C";
+                    drawLabel(g, prefix + number, r, c);
+                } else if (kind == TileType.TRAP || kind == TileType.CHOICE || kind == TileType.FINAL_PUZZLE) {
+                    g.setColor(kind == TileType.FINAL_PUZZLE ? Color.WHITE : Color.BLACK);
+                    drawLabel(g, String.valueOf(kind), r, c);
+                }
             }
         }
-        // teammate (only if inside my window)
+        // Other player: server sends positions only in the shared centre.
         for (int[] m : mates.values()) {
             int dr = m[0] - myRow + RADIUS;
             int dc = m[1] - myCol + RADIUS;
             if (dr >= 0 && dr < SIZE && dc >= 0 && dc < SIZE) {
                 g.setColor(teamColor.brighter());
-                g.fillOval(dc * TILE + 10, dr * TILE + 10, TILE - 20, TILE - 20);
+                g.fillOval(dc * TILE + TILE / 5, dr * TILE + TILE / 5, TILE * 3 / 5, TILE * 3 / 5);
             }
         }
         // me, always in the middle
         g.setColor(teamColor);
-        g.fillOval(RADIUS * TILE + 6, RADIUS * TILE + 6, TILE - 12, TILE - 12);
+        g.fillOval(RADIUS * TILE + TILE / 5, RADIUS * TILE + TILE / 5, TILE * 3 / 5, TILE * 3 / 5);
     }
 }

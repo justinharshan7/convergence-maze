@@ -6,8 +6,8 @@ package com.convergence.common;
  * except the last one, e.g. chat text).
  * Change only after telling the team.
  *
- * FOG OF WAR: the server never sends the whole maze. Each player gets only the 9 x 9 tiles around
- * them (VIEW), and only their own teammate's position (POS). The other team stays hidden.
+ * FOG OF WAR: the server never sends the whole maze. Each player gets only the 5 x 5 tiles around
+ * them (VIEW). The other player's position (POS) is visible only inside the shared centre.
  */
 public class Protocol {
     public static final int PORT = GameConfig.PORT;
@@ -17,15 +17,18 @@ public class Protocol {
     public static final String MOVE = "MOVE";           // MOVE <UP|DOWN|LEFT|RIGHT>
     public static final String INTERACT = "INTERACT";   // player pressed E (key)
     public static final String ANSWER = "ANSWER";       // ANSWER <questionId> <text>  (key or clue answer)
+    public static final String CANCEL = "CANCEL";       // CANCEL <questionId>
+    public static final String INTERACTION = "INTERACTION"; // <id-or-> <status> <message>; requester only
     public static final String CHAT = "CHAT";           // CHAT <text>  (server sends: CHAT <name> <text> to everyone)
 
     // ---- Server -> Client ----
     public static final String WELCOME = "WELCOME";     // WELCOME <playerId> <team 0=A 1=B>
-    public static final String FULL = "FULL";           // game already has 4 players
+    public static final String FULL = "FULL";           // game already has 2 players
     public static final String LOBBY = "LOBBY";         // LOBBY <count>
     public static final String START = "START";         // game begins
-    public static final String VIEW = "VIEW";           // VIEW <myRow> <myCol> <row1/row2/.../row9>  (9 x 9 tiles around me)
-    public static final String POS = "POS";             // POS <playerId> <row> <col>  (only my teammate)
+    public static final String VIEW = "VIEW";           // VIEW <myRow> <myCol> <row1/row2/.../row5>  (5 x 5 tiles around me; keys 1-9, gates a-c, clues d-f)
+    public static final String POS = "POS";             // POS <playerId> <row> <col>  (only a visible player in the shared centre)
+    public static final String HIDE_PLAYERS = "HIDE_PLAYERS"; // clear cached partner positions before fresh POS messages
     public static final String QUESTION = "QUESTION";   // QUESTION <id> <kind KEY|CLUE> <text>
     public static final String HINT = "HINT";           // HINT <text>  path hint for the team (right or wrong path)
     public static final String KEY_FOUND = "KEY_FOUND"; // KEY_FOUND <team> <keyNumber 1-9>

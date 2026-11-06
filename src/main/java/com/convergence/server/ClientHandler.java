@@ -18,9 +18,10 @@ import java.net.Socket;
 public class ClientHandler implements Runnable {
     private final Socket socket;
     private final GameServer server;
-    private PrintWriter out;
-    private int playerId = -1;
+    private volatile PrintWriter out;
+    private volatile int playerId = -1;
     private volatile int team = -1;
+    private volatile boolean joined;
 
     public ClientHandler(Socket socket, GameServer server) {
         this.socket = socket;
@@ -44,7 +45,7 @@ public class ClientHandler implements Runnable {
         }
     }
 
-    private void handle(String line) {
+    private void handle(String line) throws IOException {
         if (line.isEmpty()) return;
         String[] parts = line.split(" ", 2);
         String command = parts[0];
@@ -53,27 +54,28 @@ public class ClientHandler implements Runnable {
 
         switch (command) {
             case Protocol.JOIN: {
-                if (state.isFull()) {
+                // A socket may join only once; do not consume another route on repeated JOIN.
+                if (playerId > 0) return;
+                Player me = state.addPlayer(rest.isEmpty() ? "player" : rest);
+                if (me == null) {
                     send(Protocol.FULL);
+                    socket.close();
                     return;
                 }
-                Player me = state.addPlayer(rest.isEmpty() ? "player" : rest);
                 playerId = me.id;
                 team = me.team;
                 send(Protocol.WELCOME + " " + me.id + " " + me.team);
                 send(Protocol.VIEW + " " + me.row + " " + me.col + " " + state.viewFor(me.id));
                 send(Protocol.TIME + " " + server.getTimer().getSecondsLeft());
-                for (Player mate : state.teammates(me.id)) {
-                    send(Protocol.POS + " " + mate.id + " " + mate.row + " " + mate.col);
-                }
-                server.sendToTeam(team, Protocol.POS + " " + me.id + " " + me.row + " " + me.col);
+                joined = true;
+                server.refreshVisibility();
                 break;
             }
             case Protocol.MOVE: {
                 if (playerId > 0 && state.move(playerId, rest)) {
+                    send(Protocol.INTERACTION + " - CANCELLED Movement cancelled any pending question.");
                     Player p = state.getPlayer(playerId);
                     send(Protocol.VIEW + " " + p.row + " " + p.col + " " + state.viewFor(playerId));
-                    server.sendToTeam(team, Protocol.POS + " " + p.id + " " + p.row + " " + p.col);
                     if (state.isOnTrap(playerId)) {
                         // Trap: ONLY this player goes back to the choice block, the shared timer loses 1 minute
                         state.sendPlayerBackToChoice(playerId);
@@ -81,8 +83,8 @@ public class ClientHandler implements Runnable {
                         server.broadcast(Protocol.TIME + " " + server.getTimer().getSecondsLeft());
                         server.sendToTeam(team, Protocol.TRAP + " " + p.id);
                         send(Protocol.VIEW + " " + p.row + " " + p.col + " " + state.viewFor(playerId));
-                        server.sendToTeam(team, Protocol.POS + " " + p.id + " " + p.row + " " + p.col);
                     }
+                    server.refreshVisibility();
                 }
                 break;
             }
@@ -95,19 +97,46 @@ public class ClientHandler implements Runnable {
                 break;
             }
             case Protocol.INTERACT:
-                // TODO: key interaction (Member 1 logic, Server part wiring)
+                interaction(state.interact(playerId));
                 break;
-            case Protocol.ANSWER:
-                // TODO: check the answer (key or clue). Key: wrong = try again, correct = KEY_FOUND.
-                //   Clue (ONE answer, asked once): correct = right path HINT, wrong = wrong path HINT
-                //   (to both players of the other team).
+            case Protocol.ANSWER: {
+                String[] answer = rest.split(" ", 2);
+                interaction(state.answer(playerId, answer[0], answer.length > 1 ? answer[1] : ""));
+                break;
+            }
+            case Protocol.CANCEL:
+                interaction(state.cancel(playerId, rest));
                 break;
             default:
                 System.out.println("Unknown message: " + line);
         }
     }
 
-    public void send(String msg) {
+    private void interaction(GameState.Interaction result) {
+        if (result.status().equals("QUESTION")) {
+            send(Protocol.QUESTION + " " + result.id() + " KEY " + result.text());
+            return;
+        }
+        send(Protocol.INTERACTION + " " + result.id() + " " + result.status() + " " + result.text());
+        if (result.status().equals("COLLECTED")) {
+            server.sendToTeam(result.team(), Protocol.KEY_FOUND + " " + result.team() + " " + result.key());
+            if (result.gateOpened()) server.sendToTeam(result.team(), Protocol.GATE_OPEN + " " + result.team() + " 1");
+            Player p = server.getState().getPlayer(playerId);
+            send(Protocol.VIEW + " " + p.row + " " + p.col + " " + server.getState().viewFor(playerId));
+        }
+    }
+
+    /** Called after movement to both add visible partners and clear stale centre positions. */
+    public synchronized void refreshVisiblePlayers() {
+        if (!joined) return;
+        java.util.List<GameState.VisiblePlayer> visible = server.getState().visiblePlayersFor(playerId);
+        send(Protocol.HIDE_PLAYERS);
+        for (GameState.VisiblePlayer other : visible) {
+            send(Protocol.POS + " " + other.id() + " " + other.row() + " " + other.col());
+        }
+    }
+
+    public synchronized void send(String msg) {
         if (out != null) out.println(msg);
     }
 }

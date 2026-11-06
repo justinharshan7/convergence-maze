@@ -11,22 +11,29 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * OWNER: Server part (Member 2 or 3). Accepts clients, one thread per client.
- * Run this first, then run ClientMain 4 times.
- * TODO (Server part): lobby (wait for 4 players, then START), disconnect handling,
+ * Run this first, then run ClientMain twice.
+ * TODO (Server part): lobby (wait for 2 ready players, then START), disconnect handling,
  *   restart, send only what each team may see (fog of war).
  */
 public class GameServer {
+    private final int port;
     private final List<ClientHandler> clients = new CopyOnWriteArrayList<>();
     private final GameState state = new GameState();
     private final GameTimer timer = new GameTimer();
 
+    public GameServer() { this(Protocol.PORT); }
+
+    /** Port 0 lets integration tests use a fresh OS-assigned port, leaving development servers alone. */
+    public GameServer(int port) { this.port = port; }
+
     public static void main(String[] args) throws IOException {
-        new GameServer().start();
+        int port = args.length > 0 ? Integer.parseInt(args[0]) : Protocol.PORT;
+        new GameServer(port).start();
     }
 
     public void start() throws IOException {
-        try (ServerSocket server = new ServerSocket(Protocol.PORT)) {
-            System.out.println("Server listening on port " + Protocol.PORT);
+        try (ServerSocket server = new ServerSocket(port)) {
+            System.out.println("Server listening on port " + server.getLocalPort());
             while (true) {
                 Socket socket = server.accept();
                 ClientHandler handler = new ClientHandler(socket, this);
@@ -46,6 +53,10 @@ public class GameServer {
         for (ClientHandler c : clients) {
             if (c.getTeam() == team) c.send(message);
         }
+    }
+
+    public void refreshVisibility() {
+        for (ClientHandler client : clients) client.refreshVisiblePlayers();
     }
 
     public void remove(ClientHandler c) {
