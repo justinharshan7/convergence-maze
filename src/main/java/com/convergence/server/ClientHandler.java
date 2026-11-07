@@ -18,6 +18,7 @@ import java.net.Socket;
 public class ClientHandler implements Runnable {
     private final Socket socket;
     private final GameServer server;
+    private final ChatRelay chatRelay;
     private volatile PrintWriter out;
     private volatile int playerId = -1;
     private volatile int team = -1;
@@ -26,6 +27,7 @@ public class ClientHandler implements Runnable {
     public ClientHandler(Socket socket, GameServer server) {
         this.socket = socket;
         this.server = server;
+        this.chatRelay = new ChatRelay(server);
     }
 
     public int getTeam() { return team; }
@@ -90,11 +92,7 @@ public class ClientHandler implements Runnable {
                 break;
             }
             case Protocol.CHAT: {
-                Player p = state.getPlayer(playerId);
-                if (p != null && !rest.isEmpty()) {
-                    server.broadcast(Protocol.CHAT + " " + p.name + " : " + rest);
-                    // TODO (Features part): ChatRelay
-                }
+                chatRelay.forward(playerId, rest);
                 break;
             }
             case Protocol.INTERACT:
