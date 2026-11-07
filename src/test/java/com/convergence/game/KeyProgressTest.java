@@ -120,27 +120,23 @@ public class KeyProgressTest {
         assertEquals("CANCELLED", state.cancel(p.id, third.id()).status());
         assertEquals("STALE", state.answer(p.id, third.id(), solution(third.text())).status());
         Maze maze = Maze.load();
-        for (MapObject object : List.of(maze.object(0, TileType.CLUE, 1))) {
-            p.row = object.row(); p.col = object.col();
-            assertEquals("UNSUPPORTED", state.interact(p.id).status());
-        }
         MapObject other = maze.object(1, TileType.KEY, 1);
         p.row = other.row(); p.col = other.col();
         assertEquals("STALE", state.interact(p.id).status());
     }
 
-    @Test public void questionBankLoadsEighteenDistinctPromptsAndChecksNormalizedAnswers()
+    @Test public void questionBankLoadsTwentyFourDistinctPromptsAndChecksNormalizedAnswers()
             throws Exception {
         QuestionBank bank = new QuestionBank(); bank.load(); bank.load();
-        var questions = bank.distinct(18);
-        assertEquals(18, questions.stream().map(q -> q.text).distinct().count());
+        var questions = bank.distinct(24);
+        assertEquals(24, questions.stream().map(q -> q.text).distinct().count());
         for (var q : questions) {
             assertFalse(q.text.isBlank());
             assertFalse(q.answer.isBlank());
             assertTrue(bank.check(q, " " + q.answer.toUpperCase(Locale.ROOT) + " "));
         }
         try {
-            bank.distinct(19);
+            bank.distinct(25);
             fail("Insufficient question content must fail instead of reusing prompts");
         } catch (IllegalStateException expected) {
             assertTrue(expected.getMessage().contains("Not enough"));

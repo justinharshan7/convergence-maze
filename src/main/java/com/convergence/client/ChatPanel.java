@@ -1,35 +1,40 @@
 package com.convergence.client;
 
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
-import javax.swing.JTextArea;
 import javax.swing.JTextField;
+import javax.swing.JButton;
+import javax.swing.BorderFactory;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.util.function.Consumer;
 
-/** OWNER: Member 1. Cross-team chat box (basic version works). */
+/** OWNER: Member 1. Player-only chat history and shared Enter/Send input action. */
 public class ChatPanel extends JPanel {
-    private final JTextArea log = new JTextArea(8, 22);
+    private final MessageHistory history = new MessageHistory();
     private final JTextField input = new JTextField();
 
     public ChatPanel(Consumer<String> onSend, Runnable onDone) {
         super(new BorderLayout());
-        log.setEditable(false);
-        log.setLineWrap(true);
-        add(new JScrollPane(log), BorderLayout.CENTER);
-        add(input, BorderLayout.SOUTH);
+        setBorder(BorderFactory.createTitledBorder("Team Chat"));
+        add(history, BorderLayout.CENTER);
+        JPanel controls = new JPanel(new BorderLayout(4, 0));
+        JButton send = new JButton("Send");
+        controls.add(input, BorderLayout.CENTER);
+        controls.add(send, BorderLayout.EAST);
+        add(controls, BorderLayout.SOUTH);
         setPreferredSize(new Dimension(220, 200));
-        input.addActionListener(e -> {
+        setMinimumSize(new Dimension(0, 120));
+        Runnable sendMessage = () -> {
             String text = input.getText().trim();
             if (!text.isEmpty()) onSend.accept(text);
             input.setText("");
             onDone.run();
-        });
+        };
+        input.addActionListener(e -> sendMessage.run());
+        send.addActionListener(e -> sendMessage.run());
     }
 
     public void addMessage(String line) {
-        log.append(line + "\n");
-        log.setCaretPosition(log.getDocument().getLength());
+        history.addMessage(line);
     }
 }

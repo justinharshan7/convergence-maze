@@ -28,6 +28,7 @@ public class MazePanel extends JPanel {
     private int myRow, myCol;
     private Color teamColor = Color.BLUE;
     private final Map<Integer, int[]> mates = new ConcurrentHashMap<>();
+    private final JarIndicator jar = new JarIndicator();
 
     public MazePanel() {
         for (int r = 0; r < SIZE; r++) {
@@ -73,6 +74,29 @@ public class MazePanel extends JPanel {
     public void clearPlayers() {
         mates.clear();
         repaint();
+    }
+
+    public void setFinalProgress(int completed) {
+        jar.setProgress(completed);
+        repaint();
+    }
+
+    // Decorate only a visible floor beside F, without hiding either player's marker.
+
+    private void paintFinalJar(Graphics2D graphics) {
+        for (int row = 0; row < SIZE; row++) for (int col = 0; col < SIZE; col++) {
+            if (view[row][col] != TileType.FINAL_PUZZLE) continue;
+            for (int[] offset : new int[][]{{0, 1}, {0, -1}, {-1, 0}, {1, 0}}) {
+                int r = row + offset[0], c = col + offset[1];
+                if (r < 0 || r >= SIZE || c < 0 || c >= SIZE
+                        || view[r][c] != TileType.PATH || r == RADIUS && c == RADIUS) continue;
+                boolean occupied = mates.values().stream().anyMatch(position ->
+                        position[0] == myRow + r - RADIUS && position[1] == myCol + c - RADIUS);
+                if (occupied) continue;
+                jar.paint(graphics, c * TILE, r * TILE, TILE);
+                return;
+            }
+        }
     }
 
     private Color colorOf(char t) {
@@ -135,6 +159,9 @@ public class MazePanel extends JPanel {
                 }
             }
         }
+
+        paintFinalJar(g);
+
         // Other player: server sends positions only in the shared centre.
         for (int[] m : mates.values()) {
             int dr = m[0] - myRow + RADIUS;

@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.*;
 import static org.junit.Assert.*;
 
@@ -16,12 +17,23 @@ import static org.junit.Assert.*;
 public class ServerIntegrationTest {
     private Process server;
     private int port;
+    private boolean devShortcuts;
+    private String startupWarning;
     private final List<Client> clients = new ArrayList<>();
 
     @Before public void startServer() throws Exception {
+        startServer(false);
+    }
+
+    private void startServer(boolean devShortcuts) throws Exception {
+        this.devShortcuts = devShortcuts;
+        startupWarning = null;
         String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
         String classes = Path.of(GameServer.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toString();
-        server = new ProcessBuilder(java, "-cp", classes, GameServer.class.getName(), "0")
+        List<String> command = new ArrayList<>(List.of(
+                java, "-cp", classes, GameServer.class.getName(), "0"));
+        if (devShortcuts) command.add("--dev-shortcuts");
+        server = new ProcessBuilder(command)
                 .redirectErrorStream(true).start();
         ExecutorService reader = Executors.newSingleThreadExecutor();
         try {
@@ -29,6 +41,7 @@ public class ServerIntegrationTest {
                 BufferedReader log = server.inputReader(StandardCharsets.UTF_8);
                 String line;
                 while ((line = log.readLine()) != null) {
+                    if (line.startsWith("WARNING: TEST MODE")) startupWarning = line;
                     if (line.startsWith("Server listening on port ")) {
                         return Integer.parseInt(line.substring(line.lastIndexOf(' ') + 1));
                     }
@@ -96,16 +109,61 @@ public class ServerIntegrationTest {
         assertEquals("TIME 1140", b.until("TIME "));
         b.until("HIDE_PLAYERS");
         b.send("MOVE DOWN");
-        assertTrue(b.until("VIEW ").startsWith("VIEW 3 43 "));
+        assertTrue(b.until("VIEW ").startsWith("VIEW 5 43 "));
         b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS");
         b.expectSilence();
     }
 
     private String move(Client mover, Client other, String direction) throws Exception {
+        var checkpoint = com.convergence.game.Maze.load().choiceAt(mover.row, mover.col);
+        if (checkpoint != null) completeCheckpoint(mover, other, checkpoint.number());
         mover.send("MOVE " + direction);
         String view = mover.until("VIEW ");
         mover.until("HIDE_PLAYERS"); other.until("HIDE_PLAYERS");
         return view;
+    }
+
+    // Cooperate over ordinary sockets; the partner need not be at the matching checkpoint yet.
+
+    private void completeCheckpoint(Client me, Client other, int number) throws Exception {
+        if (!me.submitted.contains(number)) submitClue(me, number, true);
+        if (other.submitted.contains(number)) return;
+        for (int key = 1; key <= (number - 1) * 3; key++) collectKey(other, me, key);
+        var clue = com.convergence.game.Maze.load().object(other.route, '?', number);
+        int[] position = {other.row, other.col};
+        walk(other, me, other.route, position, clue.row(), clue.col(), other.openedGates);
+        submitClue(other, number, true);
+    }
+
+    private void submitClue(Client client, int number, boolean correct) throws Exception {
+        client.send("INTERACT");
+        String[] q = client.until("QUESTION ").split(" ", 4);
+        assertEquals("CLUE", q[2]);
+        client.send("ANSWER " + q[1] + " " + (correct
+                ? correctAnswer(q[3]) : "wrong"));
+        assertEquals("INTERACTION " + q[1] + " CLUE_SUBMITTED "
+                + "Clue submitted. A direction has been sent to your partner.",
+                client.until("INTERACTION "));
+        client.until("VIEW ");
+        assertTrue(client.submitted.contains(number));
+    }
+
+    private void collectKey(Client me, Client other, int number) throws Exception {
+        if (me.collected.contains(number)) return;
+        var key = com.convergence.game.Maze.load().object(me.route, 'K', number);
+        walk(me, other, me.route, new int[]{me.row, me.col}, key.row(), key.col(), me.openedGates);
+        me.send("INTERACT");
+        String[] q = me.until("QUESTION ").split(" ", 4);
+        me.send("ANSWER " + q[1] + " "
+                + correctAnswer(q[3]));
+        assertTrue(me.until("INTERACTION ").contains(" COLLECTED "));
+        me.until("KEY_FOUND ");
+        if (number % 3 == 0) me.until("GATE_OPEN ");
+        me.until("VIEW ");
+    }
+
+    private String correctAnswer(String prompt) throws Exception {
+        return devShortcuts ? "qqq" : com.convergence.game.KeyProgressTest.solution(prompt);
     }
 
     @Test public void bothRoutesSolvePrivateStableQuestionsWithFreeRetriesAndIndependentGates() throws Exception {
@@ -118,6 +176,7 @@ public class ServerIntegrationTest {
             Client me = team == 0 ? a : b, other = team == 0 ? b : a;
             int[] position = positions[team];
             for (int n = 1; n <= 9; n++) {
+                if (me.collected.contains(n)) continue;
                 int openedGates = (n - 1) / 3;
                 if (n % 3 == 0) {
                     var closedGate = maze.object(team, 'G', n / 3);
@@ -162,6 +221,7 @@ public class ServerIntegrationTest {
                 }
             }
         }
+        prompts.addAll(a.keyPrompts.values()); prompts.addAll(b.keyPrompts.values());
         assertEquals(18, prompts.size());
 
         // All collections and retries leave 1200 seconds; only the trap takes one minute.
@@ -177,6 +237,323 @@ public class ServerIntegrationTest {
         assertEquals(5, rows.length);
         for (String row : rows) assertEquals(5, row.length());
         assertEquals('.', rows[2].charAt(2));
+    }
+
+    private record FinalFrame(String session, String question, int progress, int letters,
+                              String prompt) {
+        String token() { return session + ":" + question; }
+    }
+
+    private FinalFrame finalFrame(Client client, int progress) throws Exception {
+        String[] jar = client.until("FINAL_PROGRESS ").split(" ");
+        assertEquals(progress, Integer.parseInt(jar[2])); assertEquals("3", jar[3]);
+        String[] question = client.until("FINAL_PUZZLE ").split(" ", 7);
+        assertEquals(jar[1], question[1]);
+        assertEquals(progress, Integer.parseInt(question[3])); assertEquals("3", question[4]);
+        assertEquals(com.convergence.game.FinalPuzzleTest.solution(question[6]).length(),
+                Integer.parseInt(question[5]));
+        return new FinalFrame(question[1], question[2], progress,
+                Integer.parseInt(question[5]), question[6]);
+    }
+
+    // Reach the finale through real movement and ordinary key answers, without test commands.
+
+    private int[] finishRoute(Client me, Client other, int team) throws Exception {
+        var maze = com.convergence.game.Maze.load();
+        int[] position = maze.spawn(team);
+        for (int number = 1; number <= 9; number++) {
+            if (me.collected.contains(number)) continue;
+            var key = maze.object(team, 'K', number);
+            walk(me, other, team, position, key.row(), key.col(), (number - 1) / 3);
+            me.send("INTERACT");
+            String[] q = me.until("QUESTION ").split(" ", 4);
+            me.send("ANSWER " + q[1] + " "
+                    + correctAnswer(q[3]));
+            assertTrue(me.until("INTERACTION ").contains(" COLLECTED "));
+            me.until("KEY_FOUND ");
+            if (number % 3 == 0) me.until("GATE_OPEN ");
+            me.until("VIEW ");
+        }
+        walk(me, other, team, position, 6, team == 0 ? 23 : 24, 3);
+        return position;
+    }
+
+    private void chatBarrier(Client a, Client b) throws Exception {
+        a.send("CHAT barrier");
+        a.until("CHAT "); b.until("CHAT ");
+    }
+
+    @Test public void sharedFinaleRetriesReopensAndWinsExactlyOnceWithConcurrentFinalAnswers()
+            throws Exception {
+        Client a = connect(); a.send("JOIN A"); a.until("HIDE_PLAYERS");
+        Client b = connect(); b.send("JOIN B"); b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS");
+        int[] aPosition = finishRoute(a, b, 0);
+        a.send("INTERACT");
+        String blocked = a.until("INTERACTION ");
+        assertTrue(blocked.contains(" NOT_READY "));
+        assertFalse(blocked.contains("other route"));
+        b.expectSilence();
+        int[] bPosition = finishRoute(b, a, 1);
+        chatBarrier(a, b);
+        Client observer = connect();
+        a.send("INTERACT");
+        FinalFrame first = finalFrame(a, 0);
+        assertEquals(first, finalFrame(b, 0));
+        observer.expectSilence(); observer.close();
+        Set<String> prompts = new java.util.HashSet<>(); prompts.add(first.prompt());
+        for (int i = 0; i < 10; i++) {
+            a.send("ANSWER " + first.token() + " wrong");
+            assertTrue(a.read().contains(" RETRY "));
+        }
+        b.expectSilence();
+        a.send("CANCEL " + first.token());
+        assertTrue(a.until("INTERACTION ").contains(" CANCELLED "));
+        b.expectSilence();
+        a.send("INTERACT");
+        assertEquals(first, finalFrame(a, 0)); assertEquals(first, finalFrame(b, 0));
+        b.send("ANSWER " + first.token() + " "
+                + com.convergence.game.FinalPuzzleTest.solution(first.prompt()));
+        FinalFrame second = finalFrame(a, 1);
+        assertEquals(second, finalFrame(b, 1));
+        assertTrue(prompts.add(second.prompt()));
+        a.send("ANSWER " + first.token() + " wrong");
+        assertTrue(a.until("INTERACTION ").contains(" STALE "));
+
+        // Leaving the centre rejects answers but preserves progress; traps alone deduct time.
+
+        walk(a, b, 0, aPosition, 4, 6, 3);
+        a.send("ANSWER " + second.token() + " wrong");
+        assertTrue(a.until("INTERACTION ").contains(" NOT_READY "));
+        a.send("MOVE RIGHT"); a.until("VIEW ");
+        assertEquals("TIME 1140", a.until("TIME "));
+        a.until("TRAP "); a.until("VIEW "); a.until("HIDE_PLAYERS");
+        assertEquals("TIME 1140", b.until("TIME ")); b.until("HIDE_PLAYERS");
+        aPosition[0] = 4; aPosition[1] = 3;
+        walk(a, b, 0, aPosition, 6, 23, 3);
+        chatBarrier(a, b);
+        a.send("INTERACT");
+        assertEquals(second, finalFrame(a, 1)); assertEquals(second, finalFrame(b, 1));
+        a.send("ANSWER " + second.token() + " "
+                + com.convergence.game.FinalPuzzleTest.solution(second.prompt()).toUpperCase());
+        FinalFrame third = finalFrame(a, 2);
+        assertEquals(third, finalFrame(b, 2)); assertTrue(prompts.add(third.prompt()));
+        Client finalObserver = connect();
+        String correct = com.convergence.game.FinalPuzzleTest.solution(third.prompt());
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            Future<?> one = pool.submit(() -> {
+                try { start.await(); a.send("ANSWER " + third.token() + " " + correct); }
+                catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            });
+            Future<?> two = pool.submit(() -> {
+                try { start.await(); b.send("ANSWER " + third.token() + " " + correct); }
+                catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            });
+            start.countDown(); one.get(5, TimeUnit.SECONDS); two.get(5, TimeUnit.SECONDS);
+        } finally { pool.shutdownNow(); }
+        Set<String> statuses = Set.of(finalVictory(a, third.session()), finalVictory(b, third.session()));
+        assertEquals(Set.of("FINAL_WON", "FINISHED"), statuses);
+        a.expectSilence(); b.expectSilence();
+        finalObserver.expectSilence(); finalObserver.close();
+        a.send("MOVE LEFT"); b.send("MOVE RIGHT");
+        a.expectSilence(); b.expectSilence();
+        a.send("ANSWER " + third.token() + " " + correct);
+        assertTrue(a.until("INTERACTION ").contains(" FINISHED "));
+        a.send("CHAT adventure begins");
+        assertEquals("CHAT A : adventure begins", a.until("CHAT "));
+        assertEquals("CHAT A : adventure begins", b.until("CHAT "));
+        assertEquals(3, prompts.size());
+    }
+
+    private String finalVictory(Client client, String session) throws Exception {
+        String status = null;
+        boolean progress = false, victory = false;
+        for (int i = 0; i < 20 && (status == null || !progress || !victory); i++) {
+            String message = client.read();
+            if (message.startsWith("INTERACTION ")) status = message.split(" ", 4)[2];
+            if (message.startsWith("FINAL_PROGRESS ")) {
+                assertEquals("FINAL_PROGRESS " + session + " 3 3", message); progress = true;
+            }
+            if (message.startsWith("WIN ")) {
+                assertFalse(victory);
+                assertEquals("WIN " + session + " "
+                        + com.convergence.game.FinalPuzzle.VICTORY_MESSAGE, message);
+                victory = true;
+            }
+        }
+        assertTrue(progress && victory); assertNotNull(status);
+        return status;
+    }
+
+    @Test public void correctCluesReachOnlyOtherPlayerForAllSixChoices() throws Exception {
+        exerciseClues(true);
+    }
+
+    @Test public void wrongCluesReachOnlyOtherPlayerForAllSixChoicesWithoutTimePenalty()
+            throws Exception {
+        exerciseClues(false);
+    }
+
+    private void exerciseClues(boolean correct) throws Exception {
+        Client a = connect(); a.send("JOIN A"); a.until("HIDE_PLAYERS");
+        Client b = connect(); b.send("JOIN B"); b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS");
+        var maze = com.convergence.game.Maze.load();
+        Set<String> prompts = new java.util.HashSet<>();
+        int[][] positions = {maze.spawn(0), maze.spawn(1)};
+        for (int stage = 1; stage <= 3; stage++) {
+            for (int team = 0; team < 2; team++) {
+                Client me = team == 0 ? a : b, other = team == 0 ? b : a;
+                var clue = maze.object(team, '?', stage);
+                walk(me, other, team, positions[team], clue.row(), clue.col(), stage - 1);
+                me.send("INTERACT");
+                String[] q = me.until("QUESTION ").split(" ", 4);
+                assertEquals("CLUE", q[2]);
+                assertTrue(prompts.add(q[3]));
+                other.expectSilence();
+                other.send("ANSWER " + q[1] + " wrong");
+                assertTrue(other.until("INTERACTION ").contains(" STALE "));
+                me.send("ANSWER " + q[1] + " " + (correct
+                        ? com.convergence.game.KeyProgressTest.solution(q[3]) : "wrong"));
+                assertEquals("INTERACTION " + q[1] + " CLUE_SUBMITTED "
+                        + "Clue submitted. A direction has been sent to your partner.",
+                        me.until("INTERACTION "));
+                assertFloorView(me.until("VIEW "));
+                String direction = com.convergence.game.Clue.directionFor(1 - team, stage, correct);
+                assertEquals("HINT At Choice " + stage + ", go " + direction + ".",
+                        other.read());
+                me.send("ANSWER " + q[1] + " wrong");
+                assertTrue(me.until("INTERACTION ").contains(" STALE "));
+                me.send("INTERACT");
+                assertTrue(me.until("INTERACTION ").contains(" CONSUMED "));
+                me.expectSilence(); other.expectSilence();
+            }
+            for (int team = 0; team < 2; team++) {
+                Client me = team == 0 ? a : b, other = team == 0 ? b : a;
+
+                // Open this stage through ordinary key answers before visiting the next clue.
+
+                for (int keyNumber = stage * 3 - 2; keyNumber <= stage * 3; keyNumber++) {
+                    var key = maze.object(team, 'K', keyNumber);
+                    walk(me, other, team, positions[team], key.row(), key.col(), stage - 1);
+                    me.send("INTERACT");
+                    String[] keyQuestion = me.until("QUESTION ").split(" ", 4);
+                    assertEquals("KEY", keyQuestion[2]);
+                    assertTrue(prompts.add(keyQuestion[3]));
+                    me.send("ANSWER " + keyQuestion[1] + " "
+                            + com.convergence.game.KeyProgressTest.solution(keyQuestion[3]));
+                    assertTrue(me.until("INTERACTION ").contains(" COLLECTED "));
+                    me.until("KEY_FOUND ");
+                    if (keyNumber % 3 == 0) {
+                        assertEquals("GATE_OPEN " + team + " " + stage, me.until("GATE_OPEN "));
+                    }
+                    me.until("VIEW ");
+                }
+            }
+        }
+        assertEquals(24, prompts.size());
+        walk(a, b, 0, positions[0], 4, 6, 3);
+        a.send("MOVE RIGHT");
+        assertEquals("TIME 1140", a.until("TIME "));
+        assertEquals("TIME 1140", b.until("TIME "));
+    }
+
+    @Test public void missingRecipientRejectsWithoutConsumptionAndCancelReopensSameClue()
+            throws Exception {
+        Client a = connect(); a.send("JOIN A"); a.until("HIDE_PLAYERS");
+        for (int step = 0; step < 2; step++) {
+            a.send("MOVE DOWN"); a.until("VIEW "); a.until("HIDE_PLAYERS");
+        }
+        a.send("INTERACT");
+        String[] first = a.until("QUESTION ").split(" ", 4);
+        a.send("ANSWER " + first[1]);
+        assertTrue(a.until("INTERACTION ").contains(" INVALID "));
+        a.send("ANSWER " + first[1] + " wrong");
+        assertTrue(a.until("INTERACTION ").contains(" UNAVAILABLE "));
+        a.send("INTERACT");
+        assertArrayEquals(first, a.until("QUESTION ").split(" ", 4));
+        a.send("CANCEL " + first[1]);
+        assertTrue(a.until("INTERACTION ").contains(" CANCELLED "));
+        a.send("INTERACT");
+        String[] reopened = a.until("QUESTION ").split(" ", 4);
+        assertNotEquals(first[1], reopened[1]); assertEquals(first[3], reopened[3]);
+        Client b = connect(); b.send("JOIN B");
+        b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS");
+        a.send("ANSWER " + first[1] + " wrong");
+        assertTrue(a.until("INTERACTION ").contains(" STALE "));
+        a.send("ANSWER " + reopened[1] + " wrong");
+        assertTrue(a.until("INTERACTION ").contains(" CLUE_SUBMITTED "));
+        assertFloorView(a.until("VIEW "));
+        assertEquals("HINT At Choice 1, go LEFT.", b.until("HINT "));
+        a.expectSilence(); b.expectSilence();
+    }
+
+    @Test public void checkpointStatusIsPrivatePersistentAndDoesNotFloodOrCancelQuestions()
+            throws Exception {
+        Client a = connect(); a.send("JOIN A"); a.until("HIDE_PLAYERS");
+        Client b = connect(); b.send("JOIN B");
+        b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS");
+        for (int step = 0; step < 2; step++) {
+            a.send("MOVE DOWN"); a.until("VIEW ");
+            a.until("HIDE_PLAYERS"); b.until("HIDE_PLAYERS");
+        }
+        assertEquals("CHECKPOINT 1 0 0 0", a.untilRaw("CHECKPOINT "));
+        b.expectRawSilence();
+        a.send("INTERACT");
+        String[] first = a.until("QUESTION ").split(" ", 4);
+        for (int repeat = 0; repeat < 12; repeat++) a.send("MOVE DOWN");
+        a.expectRawSilence(); b.expectRawSilence();
+        a.send("INTERACT");
+        assertArrayEquals(first, a.until("QUESTION ").split(" ", 4));
+        a.send("ANSWER " + first[1]);
+        assertTrue(a.readRaw().contains(" INVALID "));
+        a.send("CANCEL " + first[1]);
+        assertTrue(a.readRaw().contains(" CANCELLED "));
+        a.send("ANSWER " + first[1] + " wrong");
+        assertTrue(a.readRaw().contains(" STALE "));
+        a.send("MOVE UP"); a.expectRawSilence();
+        a.send("CHAT waiting at checkpoint");
+        assertEquals("CHAT A : waiting at checkpoint", a.readRaw());
+        assertEquals("CHAT A : waiting at checkpoint", b.readRaw());
+        a.send("INTERACT");
+        String[] reopened = a.until("QUESTION ").split(" ", 4);
+        assertNotEquals(first[1], reopened[1]); assertEquals(first[3], reopened[3]);
+        a.send("ANSWER " + reopened[1] + " "
+                + com.convergence.game.KeyProgressTest.solution(reopened[3]));
+        assertTrue(a.readRaw().contains(" CLUE_SUBMITTED "));
+        assertFloorView(a.until("VIEW "));
+        assertEquals("CHECKPOINT 1 1 0 0", a.untilRaw("CHECKPOINT "));
+        assertEquals("HINT At Choice 1, go DOWN.", b.readRaw());
+        a.send("MOVE DOWN"); a.expectRawSilence(); b.expectRawSilence();
+
+        // The early hint counts when B arrives, without requiring A to resubmit.
+
+        for (int step = 0; step < 2; step++) {
+            b.send("MOVE DOWN"); b.until("VIEW ");
+            b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS");
+        }
+        assertEquals("CHECKPOINT 1 0 1 0", b.untilRaw("CHECKPOINT "));
+        a.expectRawSilence();
+        b.send("INTERACT");
+        String[] question = b.until("QUESTION ").split(" ", 4);
+        b.send("ANSWER forged wrong");
+        assertTrue(b.readRaw().contains(" STALE "));
+        b.send("MOVE DOWN"); b.expectRawSilence();
+        b.send("ANSWER " + question[1] + " wrong");
+        assertTrue(b.readRaw().contains(" CLUE_SUBMITTED "));
+        assertFloorView(b.until("VIEW "));
+        assertEquals("CHECKPOINT 1 1 1 1", b.untilRaw("CHECKPOINT "));
+        assertEquals("HINT At Choice 1, go RIGHT.", a.readRaw());
+        assertEquals("CHECKPOINT 1 1 1 1", a.readRaw());
+        a.expectRawSilence(); b.expectRawSilence();
+        for (Client me : List.of(a, b)) {
+            Client other = me == a ? b : a;
+            me.send("MOVE DOWN");
+            assertTrue(me.until("VIEW ").startsWith("VIEW 5 "));
+            me.until("HIDE_PLAYERS"); other.until("HIDE_PLAYERS");
+            assertEquals("CHECKPOINT 0 0 0 1", me.untilRaw("CHECKPOINT "));
+        }
+        a.expectRawSilence(); b.expectRawSilence();
     }
 
     @Test public void socketMovementAndCancellationInvalidateIdsWithoutLeakingPrompts() throws Exception {
@@ -197,11 +574,68 @@ public class ServerIntegrationTest {
         a.expectSilence(); b.expectSilence();
     }
 
+    @Test public void ordinaryServerDoesNotAcceptShortcutOrClientEnableCommands() throws Exception {
+        assertNull(startupWarning);
+        Client a = connect(); a.send("JOIN A"); a.until("HIDE_PLAYERS");
+        a.send("MOVE DOWN"); a.until("VIEW "); a.until("HIDE_PLAYERS");
+        a.send("INTERACT");
+        String[] q = a.until("QUESTION ").split(" ", 4);
+        a.send("ANSWER " + q[1] + " qqq");
+        assertTrue(a.read().contains(" RETRY "));
+        a.send("--dev-shortcuts"); a.expectSilence();
+        a.send("ANSWER " + q[1] + " qqq");
+        assertTrue(a.read().contains(" RETRY "));
+    }
+
+    @Test public void explicitServerFlagUsesNormalTraversalAndCurrentQuestionVictoryFlow()
+            throws Exception {
+        stopServer(); startServer(true);
+        assertNotNull(startupWarning);
+        assertTrue(startupWarning.contains("--dev-shortcuts"));
+        assertTrue(startupWarning.contains("assessed demo and submission"));
+        Client a = connect(); a.send("JOIN A"); a.until("HIDE_PLAYERS");
+        Client b = connect(); b.send("JOIN B"); b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS");
+        finishRoute(a, b, 0); finishRoute(b, a, 1);
+        chatBarrier(a, b);
+        a.send("INTERACT");
+        FinalFrame question = finalFrame(a, 0);
+        assertEquals(question, finalFrame(b, 0));
+        a.send("ANSWER " + question.token() + " QQQ");
+        assertTrue(a.read().contains(" RETRY "));
+        for (int progress = 0; progress < 3; progress++) {
+            Client answerer = progress % 2 == 0 ? a : b;
+            answerer.send("ANSWER forged:q999 qqq");
+            assertTrue(answerer.read().contains(" STALE "));
+            answerer.send("ANSWER " + question.token() + "   qqq  ");
+            assertTrue(answerer.until("INTERACTION ")
+                    .contains(progress == 2 ? " FINAL_WON " : " FINAL_ADVANCED "));
+            if (progress < 2) {
+                FinalFrame next = finalFrame(a, progress + 1);
+                assertEquals(next, finalFrame(b, progress + 1));
+                answerer.send("ANSWER " + question.token() + " qqq");
+                assertTrue(answerer.read().contains(" STALE "));
+                question = next;
+            } else {
+                for (Client client : List.of(a, b)) {
+                    assertEquals("FINAL_PROGRESS " + question.session() + " 3 3",
+                            client.until("FINAL_PROGRESS "));
+                    assertEquals("WIN " + question.session() + " "
+                            + com.convergence.game.FinalPuzzle.VICTORY_MESSAGE, client.until("WIN "));
+                    client.send("ANSWER " + question.token() + " qqq");
+                    assertTrue(client.read().contains(" FINISHED "));
+                    client.expectSilence();
+                }
+            }
+        }
+    }
+
     // Find a trap-free path using only gates already opened by this route.
 
     private String walk(Client me, Client other, int team, int[] position, int row, int col,
                         int openedGates) throws Exception {
         var maze = com.convergence.game.Maze.load();
+        position[0] = me.row; position[1] = me.col;
+        openedGates = Math.max(openedGates, me.openedGates);
         java.util.Map<String, String> parent = new java.util.HashMap<>();
         java.util.Map<String, String> direction = new java.util.HashMap<>();
         java.util.ArrayDeque<int[]> queue = new java.util.ArrayDeque<>();
@@ -259,6 +693,10 @@ public class ServerIntegrationTest {
         final Socket socket;
         final BufferedReader in;
         final PrintWriter out;
+        int route = -1, row, col, openedGates, questionClue;
+        final Set<Integer> submitted = new java.util.HashSet<>();
+        final Set<Integer> collected = new java.util.HashSet<>();
+        final java.util.Map<Integer, String> keyPrompts = new java.util.HashMap<>();
         Client(int port) throws IOException {
             socket = new Socket();
             socket.connect(new InetSocketAddress("127.0.0.1",port),3000);
@@ -268,13 +706,45 @@ public class ServerIntegrationTest {
         }
         void send(String text) { out.println(text); }
         String read() throws IOException {
+            String text;
+            do { text = readRaw(); } while (text.startsWith("CHECKPOINT "));
+            return text;
+        }
+        String readRaw() throws IOException {
             String text=in.readLine();
             if (text==null) throw new EOFException("Unexpected socket close");
+            String[] p = text.split(" ", 4);
+            if (p[0].equals("WELCOME")) route = Integer.parseInt(p[2]);
+            if (p[0].equals("VIEW")) { row = Integer.parseInt(p[1]); col = Integer.parseInt(p[2]); }
+            if (p[0].equals("KEY_FOUND")) collected.add(Integer.parseInt(p[2]));
+            if (p[0].equals("GATE_OPEN")) openedGates = Math.max(openedGates, Integer.parseInt(p[2]));
+            if (p[0].equals("QUESTION")) {
+                var object = com.convergence.game.Maze.load().objectAt(row, col);
+                if (p[2].equals("CLUE")) questionClue = object.number();
+                if (p[2].equals("KEY")) keyPrompts.put(object.number(), p[3]);
+            }
+            if (p[0].equals("INTERACTION")
+                    && p[2].equals("CLUE_SUBMITTED")) {
+                submitted.add(questionClue);
+            }
             return text;
         }
         String until(String prefix) throws IOException {
             for (int n=0;n<30;n++) { String text=read(); if(text.startsWith(prefix)) return text; }
             throw new AssertionError("Did not receive " + prefix);
+        }
+        String untilRaw(String prefix) throws IOException {
+            for (int n = 0; n < 30; n++) {
+                String text = readRaw();
+                if (text.startsWith(prefix)) return text;
+            }
+            throw new AssertionError("Did not receive " + prefix);
+        }
+        void expectRawSilence() throws IOException {
+            socket.setSoTimeout(200);
+            try { fail("Unexpected message: " + readRaw()); }
+            catch (SocketTimeoutException expected) { /* no repeated checkpoint status or leaks */ }
+            finally { socket.setSoTimeout(3000); }
         }
         void expectSilence() throws IOException {
             socket.setSoTimeout(200);

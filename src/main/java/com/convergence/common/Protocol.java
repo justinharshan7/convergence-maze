@@ -15,10 +15,16 @@ public class Protocol {
     // ---- Client -> Server ----
     public static final String JOIN = "JOIN";           // JOIN <name>
     public static final String MOVE = "MOVE";           // MOVE <UP|DOWN|LEFT|RIGHT>
-    public static final String INTERACT = "INTERACT";   // player pressed E (key)
+    public static final String INTERACT = "INTERACT";   // player pressed E on a key or clue
     public static final String ANSWER = "ANSWER";       // ANSWER <questionId> <text>  (key or clue answer)
     public static final String CANCEL = "CANCEL";       // CANCEL <questionId>
     public static final String INTERACTION = "INTERACTION"; // <id-or-> <status> <message>; requester only
+
+    // CLUE_SUBMITTED closes the question after either valid clue outcome, without correctness.
+    // Message: "Clue submitted. A direction has been sent to your partner."
+    // UNAVAILABLE/INVALID preserve the question and clue; CONSUMED rejects repeat E.
+    // Both players receive neutral feedback. A stale answer never consumes a clue.
+
     public static final String CHAT = "CHAT";           // CHAT <text>  (server sends: CHAT <name> <text> to everyone)
 
     // ---- Server -> Client ----
@@ -30,13 +36,32 @@ public class Protocol {
     public static final String POS = "POS";             // POS <playerId> <row> <col>  (only a visible player in the shared centre)
     public static final String HIDE_PLAYERS = "HIDE_PLAYERS"; // clear cached partner positions before fresh POS messages
     public static final String QUESTION = "QUESTION";   // QUESTION <id> <kind KEY|CLUE> <text>
-    public static final String HINT = "HINT";           // HINT <text>  path hint for the team (right or wrong path)
+    public static final String HINT = "HINT";           // HINT At Choice <n>, go <direction>.
+
+    // HINT goes only to the other route, using absolute screen directions.
+    // It includes no correctness flag, answer, opposing position or hidden map tiles.
+
+    // CHECKPOINT <number-or-0> <submitted 0|1> <hintReady 0|1> <released 0|1>
+    // Player-only status changes; zero clears the display. No movement-repeat chat messages.
+
+    public static final String CHECKPOINT = "CHECKPOINT";
     public static final String KEY_FOUND = "KEY_FOUND"; // KEY_FOUND <team> <keyNumber 1-9>
     public static final String GATE_OPEN = "GATE_OPEN"; // GATE_OPEN <team> <gateNumber 1-3>
     public static final String TIME = "TIME";           // TIME <secondsLeft>  (sent to everyone, also after a trap)
     public static final String TRAP = "TRAP";           // TRAP <playerId>  sent to that player's team: back to the choice block
+    // Finale ANSWER/CANCEL uses <sessionId>:<questionId> as the existing ID field.
+    // INTERACTION feedback uses that ID and RETRY, INVALID, STALE, NOT_READY or FINISHED.
+    // Successful answers use FINAL_ADVANCED/FINAL_WON; opening uses FINAL_OPEN.
+
+
+    // FINAL_PUZZLE <sessionId> <questionId> <completed> <total> <letters> <prompt>
+
     public static final String FINAL_PUZZLE = "FINAL_PUZZLE";
-    public static final String WIN = "WIN";
+
+    // FINAL_PROGRESS <sessionId> <completed> <total>; both clients, monotonic progress
+
+    public static final String FINAL_PROGRESS = "FINAL_PROGRESS";
+    public static final String WIN = "WIN"; // WIN <sessionId> <victory message>; exactly once
     public static final String LOSE = "LOSE";
     public static final String RESTART = "RESTART";
 }
