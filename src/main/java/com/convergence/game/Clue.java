@@ -3,8 +3,8 @@ package com.convergence.game;
 /**
  * OWNER: Member 1.
  * Clue n helps choice n on the other route. One submitted answer sends
- * a correct or incorrect path hint to that route's player. The answering player
- * learns the result and can discuss it in chat.
+ * a correct or incorrect path hint to that route's player. Neither player receives
+ * answer correctness; the submitter receives the same neutral acknowledgement.
  */
 public class Clue {
 

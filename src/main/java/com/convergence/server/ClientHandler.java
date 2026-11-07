@@ -23,6 +23,7 @@ public class ClientHandler implements Runnable {
     private volatile int playerId = -1;
     private volatile int team = -1;
     private volatile boolean joined;
+    private GameState.Checkpoint lastCheckpoint = new GameState.Checkpoint(0, false, false, true);
 
     public ClientHandler(Socket socket, GameServer server) {
         this.socket = socket;
@@ -71,6 +72,7 @@ public class ClientHandler implements Runnable {
                 send(Protocol.TIME + " " + server.getTimer().getSecondsLeft());
                 joined = true;
                 server.refreshVisibility();
+                refreshCheckpoint();
                 break;
             }
             case Protocol.MOVE: {
@@ -88,6 +90,7 @@ public class ClientHandler implements Runnable {
                     }
                     server.refreshVisibility();
                 }
+                refreshCheckpoint();
                 break;
             }
             case Protocol.CHAT: {
@@ -119,6 +122,7 @@ public class ClientHandler implements Runnable {
             return;
         }
         send(Protocol.INTERACTION + " " + result.id() + " " + result.status() + " " + result.text());
+        if (result.finale() != null) server.publishFinal(result.finale());
         if (result.hint() != null) {
             GameState.Hint hint = result.hint();
             server.sendToTeam(hint.recipientRoute(), Protocol.HINT
@@ -136,6 +140,19 @@ public class ClientHandler implements Runnable {
             send(Protocol.VIEW + " " + p.row + " " + p.col + " "
                     + server.getState().viewFor(playerId));
         }
+        if (result.hint() != null) server.refreshCheckpoints();
+    }
+
+    // Compare authoritative snapshots after releasing the game lock; send only changed status.
+
+    public synchronized void refreshCheckpoint() {
+        if (!joined) return;
+        GameState.Checkpoint checkpoint = server.getState().checkpointFor(playerId);
+        if (checkpoint.equals(lastCheckpoint)) return;
+        lastCheckpoint = checkpoint;
+        send(Protocol.CHECKPOINT + " " + checkpoint.number() + " "
+                + (checkpoint.submitted() ? 1 : 0) + " " + (checkpoint.hintReady() ? 1 : 0)
+                + " " + (checkpoint.released() ? 1 : 0));
     }
 
     /** Called after movement to both add visible partners and clear stale centre positions. */

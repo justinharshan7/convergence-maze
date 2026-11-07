@@ -11,12 +11,19 @@ import java.util.function.Consumer;
 
 /**
  * OWNER: Server part (Member 2 or 3). Client-side connection + listener thread.
- * TODO: connection error handling, disconnect message.
+ * TODO: token reconnection and coordinated pause/recovery integration.
  */
 public class NetworkClient {
     private PrintWriter out;
 
     public void connect(String host, Consumer<String> onMessage) throws IOException {
+        connect(host, onMessage, () -> {});
+    }
+
+    // Report EOF/error once to the UI; this callback does not implement reconnection.
+
+    public void connect(String host, Consumer<String> onMessage, Runnable onDisconnect)
+            throws IOException {
         Socket socket = new Socket(host, Protocol.PORT);
         out = new PrintWriter(socket.getOutputStream(), true);
         BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
@@ -28,6 +35,8 @@ public class NetworkClient {
                 }
             } catch (IOException e) {
                 System.out.println("Disconnected from server");
+            } finally {
+                onDisconnect.run();
             }
         });
         t.setDaemon(true);

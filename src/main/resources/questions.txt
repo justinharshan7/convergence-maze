@@ -24,3 +24,7 @@ How many sides does a pentagon have?|5
 What is the chemical symbol for gold?|au
 Which planet is closest to the Sun?|mercury
 What is 8 squared?|64
+# Dedicated finale category: FINAL|prompt|single alphabetic word
+FINAL|What has a face and hands but no arms or legs?|clock
+FINAL|What has a neck but no head and holds a drink?|bottle
+FINAL|What has many teeth but cannot bite and tidies your hair?|comb

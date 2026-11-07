@@ -20,9 +20,10 @@ public class Protocol {
     public static final String CANCEL = "CANCEL";       // CANCEL <questionId>
     public static final String INTERACTION = "INTERACTION"; // <id-or-> <status> <message>; requester only
 
-    // CLUE_CORRECT/CLUE_WRONG close the question after consuming a valid submission.
+    // CLUE_SUBMITTED closes the question after either valid clue outcome, without correctness.
+    // Message: "Clue submitted. A direction has been sent to your partner."
     // UNAVAILABLE/INVALID preserve the question and clue; CONSUMED rejects repeat E.
-    // Only the answering player receives correctness. A stale answer never consumes a clue.
+    // Both players receive neutral feedback. A stale answer never consumes a clue.
 
     public static final String CHAT = "CHAT";           // CHAT <text>  (server sends: CHAT <name> <text> to everyone)
 
@@ -40,12 +41,27 @@ public class Protocol {
     // HINT goes only to the other route, using absolute screen directions.
     // It includes no correctness flag, answer, opposing position or hidden map tiles.
 
+    // CHECKPOINT <number-or-0> <submitted 0|1> <hintReady 0|1> <released 0|1>
+    // Player-only status changes; zero clears the display. No movement-repeat chat messages.
+
+    public static final String CHECKPOINT = "CHECKPOINT";
     public static final String KEY_FOUND = "KEY_FOUND"; // KEY_FOUND <team> <keyNumber 1-9>
     public static final String GATE_OPEN = "GATE_OPEN"; // GATE_OPEN <team> <gateNumber 1-3>
     public static final String TIME = "TIME";           // TIME <secondsLeft>  (sent to everyone, also after a trap)
     public static final String TRAP = "TRAP";           // TRAP <playerId>  sent to that player's team: back to the choice block
+    // Finale ANSWER/CANCEL uses <sessionId>:<questionId> as the existing ID field.
+    // INTERACTION feedback uses that ID and RETRY, INVALID, STALE, NOT_READY or FINISHED.
+    // Successful answers use FINAL_ADVANCED/FINAL_WON; opening uses FINAL_OPEN.
+
+
+    // FINAL_PUZZLE <sessionId> <questionId> <completed> <total> <letters> <prompt>
+
     public static final String FINAL_PUZZLE = "FINAL_PUZZLE";
-    public static final String WIN = "WIN";
+
+    // FINAL_PROGRESS <sessionId> <completed> <total>; both clients, monotonic progress
+
+    public static final String FINAL_PROGRESS = "FINAL_PROGRESS";
+    public static final String WIN = "WIN"; // WIN <sessionId> <victory message>; exactly once
     public static final String LOSE = "LOSE";
     public static final String RESTART = "RESTART";
 }

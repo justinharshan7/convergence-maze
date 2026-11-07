@@ -43,7 +43,9 @@ public class ClueTest {
                     assertEquals("CLUE", q.kind());
                     String answer = correct ? KeyProgressTest.solution(q.text()) : "wrong";
                     var result = state.answer(player.id, q.id(), answer);
-                    assertEquals(correct ? "CLUE_CORRECT" : "CLUE_WRONG", result.status());
+                    assertEquals("CLUE_SUBMITTED", result.status());
+                    assertEquals("Clue submitted. A direction has been sent to your partner.",
+                            result.text());
                     assertFalse(result.gateOpened());
                     assertEquals(1 - player.team, result.hint().recipientRoute());
                     assertEquals(number, result.hint().choice());
@@ -64,7 +66,7 @@ public class ClueTest {
         }
     }
 
-    @Test public void cancellationMovementAndRejectedSubmissionsNeverConsume() throws Exception {
+    @Test public void cancellationBlockedMovementAndRejectedSubmissionsNeverConsume() throws Exception {
         GameState state = new GameState();
         Player a = state.addPlayer("A"), b = state.addPlayer("B");
         var first = question(state, a, TileType.CLUE, 1);
@@ -76,7 +78,9 @@ public class ClueTest {
         assertEquals("STALE", state.answer(a.id, first.id(), correct).status());
         var next = state.interact(a.id);
         assertEquals(first.text(), next.text());
-        assertTrue(state.move(a.id, "RIGHT"));
+        assertFalse(state.move(a.id, "RIGHT"));
+        assertEquals(next, state.interact(a.id));
+        state.cancel(a.id, next.id());
         assertEquals("STALE", state.answer(a.id, next.id(), correct).status());
         var offTile = question(state, a, TileType.CLUE, 1);
         a.col++;

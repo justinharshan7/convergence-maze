@@ -14,8 +14,9 @@ public final class Maze {
     public static final int SHARED = -1;
     private final char[][] grid;
     private final Map<Integer, MapObject> objects = new HashMap<>();
+    private final Map<String, MapObject> identities = new HashMap<>();
 
-    private Maze(List<String> rows, List<String> metadata) {
+    Maze(List<String> rows, List<String> metadata) {
         if (rows.isEmpty() || rows.get(0).isEmpty()) throw new IllegalArgumentException("Empty map");
         grid = new char[rows.size()][];
         for (int r = 0; r < rows.size(); r++) {
@@ -28,12 +29,34 @@ public final class Maze {
             if (fields.length != 5) throw new IllegalArgumentException("Invalid object: " + line);
             MapObject object = new MapObject(Integer.parseInt(fields[0]), fields[1].charAt(0),
                     Integer.parseInt(fields[2]), Integer.parseInt(fields[3]), Integer.parseInt(fields[4]));
-            if (tile(object.row(), object.col()) != object.type()
+            char physicalTile = tile(object.row(), object.col());
+            boolean choiceAlias = object.type() == TileType.CHOICE && physicalTile == TileType.CLUE;
+            if ((!choiceAlias && physicalTile != object.type())
                     || ownerAt(object.row(), object.col()) != object.team()
-                    || objects.putIfAbsent(index(object.row(), object.col()), object) != null) {
+                    || identities.putIfAbsent(object.id(), object) != null) {
                 throw new IllegalArgumentException("Object does not match map: " + line);
             }
+            int position = index(object.row(), object.col());
+            MapObject previous = objects.get(position);
+            if (previous != null && !matchingCheckpoint(previous, object)) {
+                throw new IllegalArgumentException("Unrelated objects overlap: " + line);
+            }
+            if (previous == null || object.type() == TileType.CLUE) objects.put(position, object);
         }
+        for (MapObject object : identities.values()) {
+            if (object.type() == TileType.CHOICE && tile(object.row(), object.col()) == TileType.CLUE
+                    && !matchingCheckpoint(object, objectAt(object.row(), object.col()))) {
+                throw new IllegalArgumentException("Choice alias requires its matching clue");
+            }
+        }
+    }
+
+    // Only a matching clue and choice may share one physical tile, in either loading order.
+
+    private boolean matchingCheckpoint(MapObject first, MapObject second) {
+        return first.team() == second.team() && first.number() == second.number()
+                && ((first.type() == TileType.CLUE && second.type() == TileType.CHOICE)
+                || (first.type() == TileType.CHOICE && second.type() == TileType.CLUE));
     }
 
     public static Maze load() {
@@ -83,12 +106,17 @@ public final class Maze {
         return objects.get(index(row, col));
     }
 
-    public List<MapObject> objects() { return List.copyOf(objects.values()); }
+    public List<MapObject> objects() { return List.copyOf(identities.values()); }
 
     public MapObject object(int team, char type, int number) {
-        return objects.values().stream()
+        return identities.values().stream()
                 .filter(o -> o.team() == team && o.type() == type && o.number() == number)
                 .findFirst().orElseThrow(() -> new IllegalArgumentException("Unknown map object"));
+    }
+
+    public MapObject choiceAt(int row, int col) {
+        return identities.values().stream().filter(object -> object.type() == TileType.CHOICE
+                && object.row() == row && object.col() == col).findFirst().orElse(null);
     }
 
     public int[] spawn(int team) {

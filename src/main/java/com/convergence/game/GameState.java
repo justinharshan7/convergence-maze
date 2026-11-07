@@ -17,6 +17,7 @@ public class GameState {
     private final Map<Integer, Player> players = new HashMap<>();
     private int nextId = 1;
     private final QuestionBank bank;
+    private final FinalPuzzle finalPuzzle;
     private final Map<String, QuestionBank.Question> assignments = new HashMap<>();
     private final java.util.Set<String> collected = new java.util.HashSet<>();
     private final java.util.Set<String> consumedClues = new java.util.HashSet<>();
@@ -27,7 +28,13 @@ public class GameState {
     private record Pending(String id, MapObject object) {}
     public record Hint(String clueId, int recipientRoute, int choice, String direction) {}
     public record Interaction(String id, String status, String text, int team, int key,
-                              boolean gateOpened, String kind, Hint hint) {
+                              boolean gateOpened, String kind, Hint hint,
+                              FinalPuzzle.Snapshot finale) {
+
+        public Interaction(String id, String status, String text, int team, int key,
+                           boolean gateOpened, String kind, Hint hint) {
+            this(id, status, text, team, key, gateOpened, kind, hint, null);
+        }
 
         // Identify the gate unlocked by this reward; zero means no gate opened.
 
@@ -40,6 +47,7 @@ public class GameState {
     public GameState(QuestionBank bank) {
         this.bank = bank;
         assignQuestions();
+        finalPuzzle = new FinalPuzzle(bank.distinctFinal(FinalPuzzle.TOTAL));
     }
 
     // Draw keys and clues together so all 24 assignments are distinct and stable.
@@ -88,8 +96,14 @@ public class GameState {
     public synchronized Interaction interact(int playerId) {
         Player p = players.get(playerId);
         if (p == null) return feedback("-", "STALE", "Join before interacting.");
+        if (isWon()) return feedback("-", "FINISHED", "The shared adventure is complete.");
         MapObject key = maze.objectAt(p.row, p.col);
         if (key == null) return feedback("-", "EMPTY", "Stand on a key or clue and press E.");
+        if (key.type() == TileType.FINAL_PUZZLE && key.team() == Maze.SHARED) {
+            if (!finalEligible()) return finalNotReady("-");
+            FinalPuzzle.Snapshot snapshot = finalPuzzle.open();
+            return finalResult(snapshot.token(), "FINAL_OPEN", "Shared finale opened.", snapshot);
+        }
         if (key.team() != p.team) return feedback("-", "STALE", "This object belongs to the other route.");
         if (consumedClues.contains(key.id()))
             return feedback("-", "CONSUMED", "This clue has already been submitted.");
@@ -105,6 +119,9 @@ public class GameState {
                 -1, 0, false, key.type() == TileType.CLUE ? "CLUE" : "KEY", null);
     }
     public synchronized Interaction cancel(int playerId, String id) {
+        if (players.containsKey(playerId) && finalPuzzle.matches(id)) {
+            return feedback(id, "CANCELLED", "Panel closed locally. Shared progress is retained.");
+        }
         Pending active = pending.get(playerId);
         if (active == null || !active.id.equals(id)) return feedback(id, "STALE", "Question is no longer active.");
         pending.remove(playerId);
@@ -114,6 +131,8 @@ public class GameState {
     // Recheck ownership and position before checking the answer or granting a reward.
 
     public synchronized Interaction answer(int playerId, String id, String text) {
+        if (isWon()) return feedback(id, "FINISHED", "The shared adventure is complete.");
+        if (id.contains(":")) return answerFinal(playerId, id, text);
         Player p = players.get(playerId);
         Pending active = pending.get(playerId);
         if (p == null || active == null || !active.id.equals(id))
@@ -139,6 +158,58 @@ public class GameState {
                 !wasOpen && gateOpen(p.team, gate), "KEY", null);
     }
 
+    // Both routes must be complete and both connected players must currently be in the centre.
+
+    public synchronized boolean finalEligible() {
+        if (players.size() != GameConfig.MAX_PLAYERS) return false;
+        for (Player player : players.values()) {
+            if (!connectedPlayers.contains(player.id) || !maze.isShared(player.row, player.col)) {
+                return false;
+            }
+            for (int gate = 1; gate <= GameConfig.GATES_PER_TEAM; gate++) {
+                if (!gateOpen(player.team, gate)) return false;
+            }
+        }
+        return true;
+    }
+
+    public enum Outcome { ACTIVE, WON }
+    public synchronized Outcome outcome() { return isWon() ? Outcome.WON : Outcome.ACTIVE; }
+    public synchronized boolean isWon() { return finalPuzzle.won(); }
+
+    // Future recovery can snapshot progress; full round reset must replace final assignments too.
+
+    public synchronized FinalPuzzle.Snapshot finalSnapshot() { return finalPuzzle.snapshot(); }
+
+    private Interaction finalNotReady(String id) {
+        return feedback(id, "NOT_READY",
+                "Both connected players must finish their three gates and be in the shared centre.");
+    }
+
+    private Interaction finalResult(String id, String status, String text,
+                                    FinalPuzzle.Snapshot snapshot) {
+        return new Interaction(id, status, text, -1, 0, false, "FINAL", null, snapshot);
+    }
+
+    // Validate the session and current question atomically so duplicates cannot skip a question.
+
+    private Interaction answerFinal(int playerId, String id, String text) {
+        if (!players.containsKey(playerId) || !finalPuzzle.matches(id)) {
+            return feedback(id, "STALE", "This final question is no longer active.");
+        }
+        if (!finalEligible()) return finalNotReady(id);
+        if (!text.trim().matches("[a-zA-Z]+")) {
+            return feedback(id, "INVALID", "Enter a single alphabetic word.");
+        }
+        if (!finalPuzzle.submit(bank, text)) {
+            return feedback(id, "RETRY", "Incorrect. Try again; no penalty.");
+        }
+        return finalResult(id, isWon() ? "FINAL_WON" : "FINAL_ADVANCED",
+                isWon() ? "Final answer accepted. The shared jar is full."
+                        : "Correct. The shared jar advanced.",
+                finalPuzzle.snapshot());
+    }
+
     // Consume either clue outcome once, retaining the hint before any transport attempt.
 
     private Interaction answerClue(Player player, Pending active, String text) {
@@ -159,9 +230,8 @@ public class GameState {
         consumedClues.add(clue.id());
         acceptedHints.put(clue.id(), hint);
         pending.remove(player.id);
-        return new Interaction(active.id, correct ? "CLUE_CORRECT" : "CLUE_WRONG",
-                correct ? "Clue submitted. Your answer was correct."
-                        : "Clue submitted. Your answer was incorrect.",
+        return new Interaction(active.id, "CLUE_SUBMITTED",
+                "Clue submitted. A direction has been sent to your partner.",
                 player.team, 0, false, "CLUE", hint);
     }
 
@@ -180,6 +250,30 @@ public class GameState {
                 .filter(hint -> hint.recipientRoute() == route).toList();
     }
 
+    public record Checkpoint(int number, boolean submitted, boolean hintReady, boolean released) {}
+
+    // These retained facts are monotonic within a round, so trap returns never relock a checkpoint.
+
+    public synchronized boolean checkpointReleased(int route, int number) {
+        String ownClue = maze.object(route, TileType.CLUE, number).id();
+        Hint incoming = acceptedHints.get(maze.object(1 - route, TileType.CLUE, number).id());
+        return consumedClues.contains(ownClue) && incoming != null
+                && incoming.recipientRoute() == route && incoming.choice() == number;
+    }
+
+    public synchronized Checkpoint checkpointFor(int playerId) {
+        Player player = players.get(playerId);
+        MapObject choice = player == null ? null : maze.choiceAt(player.row, player.col);
+        if (choice == null || choice.team() != player.team) {
+            return new Checkpoint(0, false, false, true);
+        }
+        String ownClue = maze.object(player.team, TileType.CLUE, choice.number()).id();
+        Hint incoming = acceptedHints.get(
+                maze.object(1 - player.team, TileType.CLUE, choice.number()).id());
+        return new Checkpoint(choice.number(), consumedClues.contains(ownClue), incoming != null,
+                checkpointReleased(player.team, choice.number()));
+    }
+
     public synchronized boolean isFull() { return players.size() >= GameConfig.MAX_PLAYERS; }
 
     /** Capacity check and allocation are ONE operation, including simultaneous JOIN requests. */
@@ -194,8 +288,10 @@ public class GameState {
     }
 
     public synchronized boolean move(int playerId, String direction) {
+        if (isWon()) return false;
         Player player = players.get(playerId);
         if (player == null) return false;
+        if (!checkpointFor(playerId).released()) return false;
         int row = player.row, col = player.col;
         switch (direction) {
             case "UP": row--; break;
