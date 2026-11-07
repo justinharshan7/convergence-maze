@@ -1,8 +1,80 @@
-# OWNER: Features part. One question per line:  question|answer   (answer is lower case)
-# Need about 30-40 questions: 18 for keys, 6 for clues, some for the final puzzle.
-I point north but take you south. What am I?|compass
-What has keys but cannot open locks?|piano
-2 + 3 * 4 = ?|14
-What comes next: 2, 4, 8, 16, ?|32
-How many sides does a triangle have?|3
-What is the opposite of east?|west
+KEY|What is 12 + 8?|20
+KEY|What is 9 × 7?|63
+KEY|What is 100 divided by 4?|25
+KEY|What is the square root of 81?|9
+KEY|How many sides does a hexagon have?|6
+KEY|What is 15 percent of 200?|30
+KEY|What comes next: 2, 4, 8, 16, ?|32
+KEY|What comes next: 1, 1, 2, 3, 5, ?|8
+KEY|What is 3 cubed?|27
+KEY|How many degrees are in a right angle?|90
+KEY|Which planet is known as the Red Planet?|mars
+KEY|What gas do plants absorb during photosynthesis?|carbon dioxide
+KEY|What is the chemical symbol for gold?|au
+KEY|What is the largest planet in our solar system?|jupiter
+KEY|How many continents are commonly recognized?|7
+KEY|What is the capital of Japan?|tokyo
+KEY|What is the freezing point of water in Celsius at standard atmospheric pressure?|0
+KEY|What is the opposite of north?|south
+KEY|What does CPU stand for?|central processing unit
+KEY|What does RAM stand for?|random access memory
+KEY|Which data structure follows FIFO?|queue
+KEY|Which data structure follows LIFO?|stack
+KEY|What does HTML stand for?|hypertext markup language
+KEY|What binary number represents decimal 5?|101
+KEY|How many bits are in one byte?|8
+KEY|What keyword declares a class in Java?|class
+KEY|Which Java keyword is used for class inheritance?|extends
+KEY|What is the result of 17 modulo 5?|2
+KEY|What comes next: A, C, E, G, ?|i
+KEY|What comes next: 3, 6, 12, 24, ?|48
+KEY|What is 15 × 4?|60
+KEY|What is 144 divided by 12?|12
+KEY|What is the square root of 169?|13
+KEY|How many sides does an octagon have?|8
+KEY|What is 25 percent of 80?|20
+KEY|What comes next: 5, 10, 20, 40, ?|80
+KEY|What is 2 to the power of 6?|64
+KEY|How many degrees are in a straight angle?|180
+KEY|Which planet is closest to the Sun?|mercury
+KEY|What is the chemical symbol for iron?|fe
+KEY|What is the capital of France?|paris
+KEY|Which ocean is the largest on Earth?|pacific ocean
+KEY|What does URL stand for?|uniform resource locator
+KEY|What does IP stand for in computer networking?|internet protocol
+KEY|Which protocol is commonly used to load web pages securely?|https
+KEY|What is decimal 10 in binary?|1010
+KEY|What Java keyword creates a new object?|new
+KEY|What Java keyword is used to implement an interface?|implements
+KEY|What is the result of 23 modulo 6?|5
+KEY|What comes next: 1, 4, 9, 16, 25, ?|36
+CLUE|What has hands but cannot clap?|clock
+CLUE|What has keys but cannot open locks?|piano
+CLUE|What gets wetter as it dries?|towel
+CLUE|What has a neck but no head?|bottle
+CLUE|What has one eye but cannot see?|needle
+CLUE|What has many teeth but cannot bite?|comb
+CLUE|What goes up but never comes down?|age
+CLUE|What has a head and a tail but no body?|coin
+CLUE|What can travel around the world while staying in a corner?|stamp
+CLUE|What has words but never speaks?|book
+CLUE|What has a bed but never sleeps?|river
+CLUE|What has a bank but no money?|river
+CLUE|What has a ring but no finger?|telephone
+CLUE|What can fill a room but takes up no space?|light
+CLUE|What breaks when you say its name?|silence
+CLUE|What has four legs but cannot walk?|table
+CLUE|What has an eye but cannot see and forms during a storm?|hurricane
+CLUE|What is full of holes but still holds water?|sponge
+CLUE|What belongs to you but other people use more than you do?|name
+CLUE|What can you catch but not throw?|cold
+FINAL|What has cities but no houses, forests but no trees, and rivers but no water?|map
+FINAL|The more you take, the more you leave behind. What are they?|footsteps
+FINAL|I speak without a mouth and hear without ears. What am I?|echo
+FINAL|What comes once in a minute, twice in a moment, but never in a thousand years?|m
+FINAL|What can be broken without being touched?|promise
+FINAL|What has branches but no leaves, trunk, or fruit, and handles money?|bank
+FINAL|What has 13 hearts but no other organs?|deck of cards
+FINAL|What has a thumb and four fingers but is not alive?|glove
+FINAL|What has an endless supply of letters but starts empty and receives messages?|mailbox
+FINAL|What has a spine but no bones and contains pages?|book

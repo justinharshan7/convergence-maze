@@ -1,21 +1,71 @@
 package com.convergence.server;
 
 import com.convergence.common.GameConfig;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ScheduledFuture;
+import java.util.function.IntConsumer;
 
 /**
  * OWNER: Features part (Member 2 or 3). The shared game timer (runs on the server).
- * Already working: seconds left and subtract (a trap takes 1 minute).
- * TODO: a thread that counts down every second, broadcasts TIME <secondsLeft> to all players,
- *   and tells the game when time is up (LOSE + restart with the same map and new questions).
+ * Counts down once per second after both players join; traps share the same clock.
+ * Full round restart and question reassignment belong to the round lifecycle.
  */
-public class GameTimer {
+public class GameTimer implements AutoCloseable {
     private int secondsLeft = GameConfig.GAME_SECONDS;
+    private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread thread = new Thread(r, "game-countdown");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private final IntConsumer onTime;
+    private final Runnable onLoss;
+    private boolean started;
+    private boolean finished;
+    private ScheduledFuture<?> task;
+
+    public GameTimer() { this(seconds -> {}, () -> {}); }
+
+    public GameTimer(IntConsumer onTime, Runnable onLoss) {
+        this.onTime = onTime;
+        this.onLoss = onLoss;
+    }
+
+    /** Idempotent: duplicate or concurrent joins cannot start a second countdown. */
+    public synchronized void start() {
+        if (started || finished || scheduler.isShutdown()) return;
+        started = true;
+        task = scheduler.scheduleAtFixedRate(this::tick, 1, 1, TimeUnit.SECONDS);
+    }
+
+    synchronized void tick() {
+        if (started && !finished) subtract(1);
+    }
+
+    public synchronized boolean isFinished() { return finished; }
 
     public synchronized int getSecondsLeft() { return secondsLeft; }
 
     public synchronized void subtract(int seconds) {
+        if (seconds < 0) throw new IllegalArgumentException("Negative penalty");
+        if (finished || seconds == 0) return;
         secondsLeft = Math.max(0, secondsLeft - seconds);
+        onTime.accept(secondsLeft);
+        if (secondsLeft == 0) {
+            finished = true;
+            if (task != null) task.cancel(false);
+            onLoss.run();
+        }
     }
 
-    public synchronized void reset() { secondsLeft = GameConfig.GAME_SECONDS; }
+    /** Reset the clock without automatically starting another round. */
+    public synchronized void reset() {
+        if (task != null) task.cancel(false);
+        started = false;
+        finished = false;
+        secondsLeft = GameConfig.GAME_SECONDS;
+    }
+
+    @Override public synchronized void close() { scheduler.shutdownNow(); }
 }

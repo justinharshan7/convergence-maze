@@ -19,7 +19,14 @@ public class GameServer {
     private final int port;
     private final List<ClientHandler> clients = new CopyOnWriteArrayList<>();
     private final GameState state = new GameState();
-    private final GameTimer timer = new GameTimer();
+    private final GameTimer timer = new GameTimer(
+            seconds -> broadcast(Protocol.TIME + " " + seconds),
+            () -> broadcast(Protocol.LOSE));
+
+    /** Start only after both handlers have completed their JOIN responses. */
+    public void playerJoined() {
+        if (clients.stream().filter(ClientHandler::isJoined).count() == 2) timer.start();
+    }
 
     public GameServer() { this(Protocol.PORT); }
 
@@ -40,6 +47,8 @@ public class GameServer {
                 clients.add(handler);
                 new Thread(handler).start();
             }
+        } finally {
+            timer.close();
         }
     }
 

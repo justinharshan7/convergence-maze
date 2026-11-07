@@ -203,6 +203,12 @@ public class GameWindow extends JFrame {
                 SwingUtilities.invokeLater(() -> chatPanel.addMessage(text));
                 break;
             }
+            case Protocol.LOSE:
+                SwingUtilities.invokeLater(() -> {
+                    closeQuestion();
+                    chatPanel.addMessage("[game] Time is up. Both players lose.");
+                });
+                break;
             case Protocol.FULL:
                 SwingUtilities.invokeLater(() -> chatPanel.addMessage("Game is full (2 players)."));
                 break;

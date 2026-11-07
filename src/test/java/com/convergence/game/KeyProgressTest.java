@@ -8,9 +8,12 @@ import static org.junit.Assert.*;
 public class KeyProgressTest {
     public static String solution(String prompt) throws Exception {
         try (var reader = new java.io.BufferedReader(new java.io.InputStreamReader(
-                KeyProgressTest.class.getResourceAsStream("/questions.txt")))) {
+                KeyProgressTest.class.getResourceAsStream("/questions.txt"), java.nio.charset.StandardCharsets.UTF_8))) {
             return reader.lines().filter(s -> !s.startsWith("#") && s.contains("|"))
-                    .filter(s -> s.substring(0, s.lastIndexOf('|')).equals(prompt))
+                    .filter(s -> {
+                        String[] fields = s.split("\\|", -1);
+                        return fields[fields.length - 2].equals(prompt);
+                    })
                     .map(s -> s.substring(s.lastIndexOf('|') + 1)).findFirst().orElseThrow();
         }
     }

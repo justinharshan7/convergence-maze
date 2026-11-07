@@ -1,70 +1,101 @@
 package com.convergence.server;
 
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Random;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
 
-/**
- * OWNER: Features part (Member 2 or 3).
- * Loads questions.txt (one per line: question|answer) and gives random ones.
- * Need about 30-40 questions: 18 for keys (9 per team), 6 for clues (1 per choice block), some for the final puzzle.
- * TODO: do not give the same question twice in one game, new set after restart,
- *   check an answer, separate lists for keys / clues / final puzzle.
- */
+/** Categorized questions and server-side assignments for one round. */
 public class QuestionBank {
+    public enum Category { KEY, CLUE, FINAL }
+
     public static class Question {
+        public final Category category;
         public final String text;
         public final String answer;
 
-        public Question(String text, String answer) {
+        public Question(String text, String answer) { this(Category.KEY, text, answer); }
+        public Question(Category category, String text, String answer) {
+            this.category = Objects.requireNonNull(category);
             this.text = text;
             this.answer = answer;
         }
     }
 
     private final List<Question> questions = new ArrayList<>();
+    private final Set<String> assigned = new HashSet<>();
     private final Random random = new Random();
 
     public void load() throws IOException {
-        questions.clear();
         InputStream in = QuestionBank.class.getResourceAsStream("/questions.txt");
         if (in == null) throw new IOException("questions.txt not found");
-        try (BufferedReader br = new BufferedReader(new InputStreamReader(in))) {
-            String line;
-            while ((line = br.readLine()) != null) {
-                line = line.trim();
-                if (line.isEmpty() || line.startsWith("#")) continue;
-                int bar = line.lastIndexOf('|');
-                if (bar <= 0) continue;
-                questions.add(new Question(line.substring(0, bar), line.substring(bar + 1).trim().toLowerCase()));
-            }
-        }
+        load(in);
     }
 
-    public Question random() {
-        if (questions.isEmpty()) return null;
-        return questions.get(random.nextInt(questions.size()));
+    /** Load UTF-8 data atomically and begin a fresh assignment round. Closes the stream. */
+    public synchronized void load(InputStream in) throws IOException {
+        List<Question> loaded = new ArrayList<>();
+        Set<String> prompts = new HashSet<>();
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+            String line;
+            int number = 0;
+            while ((line = reader.readLine()) != null) {
+                number++;
+                line = line.trim();
+                if (line.isEmpty() || line.startsWith("#")) continue;
+                String[] fields = line.split("\\|", -1);
+                Category category = Category.KEY;
+                if (fields.length == 3) {
+                    try { category = Category.valueOf(fields[0].trim()); }
+                    catch (IllegalArgumentException e) { throw new IOException("Invalid category at line " + number, e); }
+                } else if (fields.length != 2) {
+                    throw new IOException("Invalid question at line " + number);
+                }
+                String text = fields[fields.length - 2].trim();
+                String answer = fields[fields.length - 1].trim().toLowerCase(Locale.ROOT);
+                if (text.isEmpty() || answer.isEmpty() || !prompts.add(text))
+                    throw new IOException("Blank or duplicate question at line " + number);
+                loaded.add(new Question(category, text, answer));
+            }
+        }
+        questions.clear();
+        questions.addAll(loaded);
+        resetRound();
+    }
+
+    /** Legacy sampling with replacement; does not reserve a round assignment. KEY only. */
+    public synchronized Question random() {
+        List<Question> keys = questions(Category.KEY);
+        return keys.isEmpty() ? null : keys.get(random.nextInt(keys.size()));
     }
 
     public boolean check(Question q, String given) {
-        return q.answer.equals(given.trim().toLowerCase());
+        return q != null && given != null && q.answer.trim().equalsIgnoreCase(given.trim());
     }
 
-    /** Sample through the existing service, without replacement; fail instead of reusing prompts. */
-    public List<Question> distinct(int count) {
-        List<Question> pool = questions.stream().filter(q -> !q.text.isBlank() && !q.answer.isBlank())
-                .collect(java.util.stream.Collectors.toMap(q -> q.text, q -> q, (a, b) -> a))
-                .values().stream().toList();
-        if (pool.size() < count) throw new IllegalStateException("Not enough distinct validated questions");
-        if (count == 0) return List.of();
-        List<Question> candidates = new ArrayList<>(pool);
-        java.util.Collections.shuffle(candidates, random);
-        Question first = random();
-        if (candidates.remove(first)) candidates.add(0, first);
-        return List.copyOf(candidates.subList(0, count));
+    public synchronized List<Question> questions(Category category) {
+        Objects.requireNonNull(category);
+        return questions.stream().filter(q -> q.category == category).toList();
     }
+
+    /** Legacy entry point reserves KEY questions for the current round. */
+    public List<Question> distinct(int count) { return distinct(Category.KEY, count); }
+
+    /** Random assignments without replacement across calls. Failure consumes nothing. */
+    public synchronized List<Question> distinct(Category category, int count) {
+        if (count < 0) throw new IllegalArgumentException("Negative question count");
+        List<Question> available = new ArrayList<>(questions(category).stream()
+                .filter(q -> !assigned.contains(q.text)).toList());
+        if (available.size() < count) throw new IllegalStateException("Not enough unassigned " + category + " questions");
+        Collections.shuffle(available, random);
+        List<Question> selection = List.copyOf(available.subList(0, count));
+        selection.forEach(q -> assigned.add(q.text));
+        return selection;
+    }
+
+    public List<Question> selectKeys(int count) { return distinct(Category.KEY, count); }
+    public List<Question> selectClues(int count) { return distinct(Category.CLUE, count); }
+    public List<Question> selectFinals(int count) { return distinct(Category.FINAL, count); }
+
+    /** Call before assigning a new round. Existing assignment lists belong to callers. */
+    public synchronized void resetRound() { assigned.clear(); }
 }
