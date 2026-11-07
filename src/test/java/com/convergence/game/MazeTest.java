@@ -17,7 +17,8 @@ public class MazeTest {
                 int count = type == TileType.KEY ? 9 : 3;
                 for (int n = 1; n <= count; n++) {
                     MapObject object = maze.object(team, type, n);
-                    assertEquals(type, maze.tile(object.row(), object.col()));
+                    assertEquals(type == TileType.CHOICE ? TileType.CLUE : type,
+                            maze.tile(object.row(), object.col()));
                     MapObject mirror = maze.object(1 - team, type, n);
                     assertEquals(object.row(), mirror.row());
                     assertEquals(maze.getCols() - 1 - object.col(), mirror.col());

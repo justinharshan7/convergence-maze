@@ -2,8 +2,9 @@ package com.convergence.game;
 
 /**
  * OWNER: Member 1.
- * A gate. Opens for the WHOLE team after 3 keys (gate 1: keys 1-3, gate 2: keys 4-6, gate 3: keys 7-9). 3 gates per team. Either player can walk through.
- * TODO (Member 1): add fields and logic.
+ * Each route has three gates. Gate 1 requires keys 1-3, Gate 2 keys 4-6,
+ * and Gate 3 keys 7-9 from that route. Its player can pass an open gate.
+ * GameState implements these rules using MapObject identities; this class is a placeholder.
  */
 public class Gate {
 }

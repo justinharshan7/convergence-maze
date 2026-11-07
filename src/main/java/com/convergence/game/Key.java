@@ -2,8 +2,9 @@ package com.convergence.game;
 
 /**
  * OWNER: Member 1.
- * A key (1-9 per team). A player presses E and gets a question from the question bank. Wrong answer = try again. Correct = key collected for the TEAM.
- * TODO (Member 1): add fields and logic.
+ * Each route has nine keys. Its player presses E while standing on a key to answer
+ * its question. Wrong answers allow free retries; correct answers collect it once.
+ * GameState implements these rules using MapObject identities; this class is a placeholder.
  */
 public class Key {
 }

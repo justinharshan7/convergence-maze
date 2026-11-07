@@ -8,6 +8,25 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.Assert.*;
 
 public class GameTimerTest {
+    @Test public void victoryPublicationStopsClockAndPreventsLaterTimeout() {
+        List<String> messages = new ArrayList<>();
+        GameServer server = new GameServer() {
+            @Override public void broadcast(String message) { messages.add(message); }
+        };
+        try (GameTimer timer = server.getTimer()) {
+            timer.start();
+            timer.tick();
+            server.publishFinal(new com.convergence.game.FinalPuzzle.Snapshot("test", "-", 3, 3, 0, ""));
+            int remaining = timer.getSecondsLeft();
+            messages.clear();
+            timer.tick();
+            timer.subtract(1200);
+            timer.start();
+            timer.tick();
+            assertEquals(remaining, timer.getSecondsLeft());
+            assertTrue(messages.isEmpty());
+        }
+    }
     @Test public void waitsForStartAndExpiresExactlyOnce() {
         List<Integer> times = new ArrayList<>();
         int[] losses = {0};

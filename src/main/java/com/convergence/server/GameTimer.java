@@ -23,6 +23,7 @@ public class GameTimer implements AutoCloseable {
     private final Runnable onLoss;
     private boolean started;
     private boolean finished;
+    private boolean stopped;
     private ScheduledFuture<?> task;
 
     public GameTimer() { this(seconds -> {}, () -> {}); }
@@ -34,7 +35,7 @@ public class GameTimer implements AutoCloseable {
 
     /** Idempotent: duplicate or concurrent joins cannot start a second countdown. */
     public synchronized void start() {
-        if (started || finished || scheduler.isShutdown()) return;
+        if (started || finished || stopped || scheduler.isShutdown()) return;
         started = true;
         task = scheduler.scheduleAtFixedRate(this::tick, 1, 1, TimeUnit.SECONDS);
     }
@@ -49,7 +50,7 @@ public class GameTimer implements AutoCloseable {
 
     public synchronized void subtract(int seconds) {
         if (seconds < 0) throw new IllegalArgumentException("Negative penalty");
-        if (finished || seconds == 0) return;
+        if (finished || stopped || seconds == 0) return;
         secondsLeft = Math.max(0, secondsLeft - seconds);
         onTime.accept(secondsLeft);
         if (secondsLeft == 0) {
@@ -63,8 +64,16 @@ public class GameTimer implements AutoCloseable {
     public synchronized void reset() {
         if (task != null) task.cancel(false);
         started = false;
+        stopped = false;
         finished = false;
         secondsLeft = GameConfig.GAME_SECONDS;
+    }
+
+    /** Stop after victory without publishing timeout or changing the remaining time. */
+    public synchronized void stop() {
+        stopped = true;
+        started = false;
+        if (task != null) task.cancel(false);
     }
 
     @Override public synchronized void close() { scheduler.shutdownNow(); }
