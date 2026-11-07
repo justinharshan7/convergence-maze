@@ -16,7 +16,7 @@ import java.awt.event.KeyEvent;
 /**
  * OWNER: Member 1. The player window: 5 x 5 view, chat, timer.
  * Already working: movement, chat, time display, traps, key questions and server-filtered views.
- * TODO (Member 1): clue hints, key counter, final puzzle, win/lose screens and round reset UI.
+ * TODO (Member 1): key counter, final puzzle, win/lose screens and round reset UI.
  */
 public class GameWindow extends JFrame {
     private final MazePanel mazePanel = new MazePanel();
@@ -132,7 +132,9 @@ public class GameWindow extends JFrame {
                     questionId = p[1];
                     prompt.setText(p[3]);
                     answer.setText("");
-                    questionStatus.setText("Answer here, or cancel and press E later.");
+                    questionStatus.setText(p[2].equals("CLUE")
+                            ? "One submission consumes this clue, even if wrong. Cancel to leave it."
+                            : "Answer here, or cancel and press E later.");
                     questionPanel.setVisible(true);
                     revalidate();
                     answer.requestFocusInWindow();
@@ -145,11 +147,19 @@ public class GameWindow extends JFrame {
                         questionStatus.setText(p[3]);
                         answer.selectAll();
                         answer.requestFocusInWindow();
-                    } else if (current && (p[2].equals("CANCELLED") || p[2].equals("STALE") || p[2].equals("COLLECTED"))) {
+                    } else if ((p[2].equals("UNAVAILABLE") || p[2].equals("INVALID")) && current) {
+                        questionStatus.setText(p[3]);
+                    } else if (current && (p[2].equals("CANCELLED") || p[2].equals("STALE")
+                            || p[2].equals("COLLECTED") || p[2].equals("CLUE_CORRECT")
+                            || p[2].equals("CLUE_WRONG"))) {
                         if (questionId != null) closeQuestion();
                     }
                     if (!p[2].equals("CANCELLED") || !p[1].equals("-")) chatPanel.addMessage("[game] " + p[3]);
                 });
+                break;
+            case Protocol.HINT:
+                String hint = line.substring(Protocol.HINT.length() + 1);
+                SwingUtilities.invokeLater(() -> chatPanel.addMessage("[hint] " + hint));
                 break;
             case Protocol.KEY_FOUND:
             case Protocol.GATE_OPEN:
@@ -208,7 +218,7 @@ public class GameWindow extends JFrame {
                 break;
             default:
 
-                // Clue hints, final puzzle and round outcome/reset messages remain unfinished.
+                // Final puzzle and round outcome/reset messages remain unfinished.
 
                 break;
         }

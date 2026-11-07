@@ -9,7 +9,7 @@ import java.util.Map;
 
 /**
  * OWNER: Harshan. Authoritative two-player map exploration foundation.
- * TODO: clue consumption, round phases and complete reset.
+ * TODO: round phases, coordinated disconnect pause/recovery and complete reset.
  * Each group of three keys unlocks only its own route's corresponding gate.
  */
 public class GameState {
@@ -19,11 +19,15 @@ public class GameState {
     private final QuestionBank bank;
     private final Map<String, QuestionBank.Question> assignments = new HashMap<>();
     private final java.util.Set<String> collected = new java.util.HashSet<>();
+    private final java.util.Set<String> consumedClues = new java.util.HashSet<>();
+    private final java.util.Set<Integer> connectedPlayers = new java.util.HashSet<>();
+    private final Map<String, Hint> acceptedHints = new HashMap<>();
     private final Map<Integer, Pending> pending = new HashMap<>();
     private long nextQuestion = 1;
-    private record Pending(String id, MapObject key) {}
+    private record Pending(String id, MapObject object) {}
+    public record Hint(String clueId, int recipientRoute, int choice, String direction) {}
     public record Interaction(String id, String status, String text, int team, int key,
-                              boolean gateOpened) {
+                              boolean gateOpened, String kind, Hint hint) {
 
         // Identify the gate unlocked by this reward; zero means no gate opened.
 
@@ -35,19 +39,23 @@ public class GameState {
     public GameState() { this(loadBank()); }
     public GameState(QuestionBank bank) {
         this.bank = bank;
-        assignKeyQuestions();
+        assignQuestions();
     }
 
-    // Keep one distinct question per route/key for this game state's lifetime.
+    // Draw keys and clues together so all 24 assignments are distinct and stable.
 
-    private void assignKeyQuestions() {
+    private void assignQuestions() {
         int keysPerRoute = GameConfig.KEYS_PER_TEAM;
-        List<QuestionBank.Question> questions = bank.distinct(
-                GameConfig.MAX_PLAYERS * keysPerRoute);
+        List<QuestionBank.Question> questions = bank.distinct(24);
+        int index = 0;
         for (int team = 0; team < GameConfig.MAX_PLAYERS; team++) {
             for (int number = 1; number <= keysPerRoute; number++) {
                 String keyId = maze.object(team, TileType.KEY, number).id();
-                assignments.put(keyId, questions.get(team * keysPerRoute + number - 1));
+                assignments.put(keyId, questions.get(index++));
+            }
+            for (int number = 1; number <= 3; number++) {
+                String clueId = maze.object(team, TileType.CLUE, number).id();
+                assignments.put(clueId, questions.get(index++));
             }
         }
     }
@@ -57,7 +65,7 @@ public class GameState {
         return bank;
     }
     private Interaction feedback(String id, String status, String text) {
-        return new Interaction(id, status, text, -1, 0, false);
+        return new Interaction(id, status, text, -1, 0, false, "", null);
     }
     private static int gateForKey(int keyNumber) {
         return (keyNumber - 1) / GameConfig.KEYS_PER_GATE + 1;
@@ -75,24 +83,26 @@ public class GameState {
         return true;
     }
 
-    // Offer a question only for an uncollected key under the requesting player.
+    // Offer a question only for an available key or clue under the requesting player.
 
     public synchronized Interaction interact(int playerId) {
         Player p = players.get(playerId);
         if (p == null) return feedback("-", "STALE", "Join before interacting.");
         MapObject key = maze.objectAt(p.row, p.col);
-        if (key == null) return feedback("-", "EMPTY", "Stand on a key tile and press E.");
+        if (key == null) return feedback("-", "EMPTY", "Stand on a key or clue and press E.");
         if (key.team() != p.team) return feedback("-", "STALE", "This object belongs to the other route.");
-        if (key.type() == TileType.CLUE)
-            return feedback("-", "UNSUPPORTED", "Clue interactions are not implemented yet.");
-        if (key.type() != TileType.KEY || collected.contains(key.id()))
-            return feedback("-", "EMPTY", "No uncollected supported key here.");
+        if (consumedClues.contains(key.id()))
+            return feedback("-", "CONSUMED", "This clue has already been submitted.");
+        if ((key.type() != TileType.KEY && key.type() != TileType.CLUE)
+                || collected.contains(key.id()))
+            return feedback("-", "EMPTY", "No available key or clue here.");
         Pending active = pending.get(playerId);
-        if (active == null || !active.key.equals(key)) {
+        if (active == null || !active.object.equals(key)) {
             active = new Pending("q" + nextQuestion++, key);
             pending.put(playerId, active);
         }
-        return feedback(active.id, "QUESTION", assignments.get(key.id()).text);
+        return new Interaction(active.id, "QUESTION", assignments.get(key.id()).text,
+                -1, 0, false, key.type() == TileType.CLUE ? "CLUE" : "KEY", null);
     }
     public synchronized Interaction cancel(int playerId, String id) {
         Pending active = pending.get(playerId);
@@ -108,12 +118,16 @@ public class GameState {
         Pending active = pending.get(playerId);
         if (p == null || active == null || !active.id.equals(id))
             return feedback(id, "STALE", "Question is no longer active.");
-        MapObject key = active.key;
-        if (key.team() != p.team || p.row != key.row() || p.col != key.col()
-                || collected.contains(key.id())) {
-            pending.remove(playerId);
-            return feedback(id, "STALE", "Stand on the key and press E again.");
+        if (!connectedPlayers.contains(playerId)) {
+            return feedback(id, "UNAVAILABLE", "Your connection is unavailable; try again later.");
         }
+        MapObject key = active.object;
+        if (key.team() != p.team || p.row != key.row() || p.col != key.col()
+                || collected.contains(key.id()) || consumedClues.contains(key.id())) {
+            pending.remove(playerId);
+            return feedback(id, "STALE", "Stand on the object and press E again.");
+        }
+        if (key.type() == TileType.CLUE) return answerClue(p, active, text);
         if (!bank.check(assignments.get(key.id()), text)) {
             return feedback(id, "RETRY", "Incorrect. Try again; no penalty.");
         }
@@ -122,7 +136,48 @@ public class GameState {
         collected.add(key.id());
         pending.remove(playerId);
         return new Interaction(id, "COLLECTED", "Key collected.", p.team, key.number(),
-                !wasOpen && gateOpen(p.team, gate));
+                !wasOpen && gateOpen(p.team, gate), "KEY", null);
+    }
+
+    // Consume either clue outcome once, retaining the hint before any transport attempt.
+
+    private Interaction answerClue(Player player, Pending active, String text) {
+        if (text.isBlank()) {
+            return feedback(active.id, "INVALID", "Enter an answer before submitting this clue.");
+        }
+        int recipient = 1 - player.team;
+        boolean available = players.values().stream().anyMatch(
+                other -> other.team == recipient && connectedPlayers.contains(other.id));
+        if (!available) {
+            return feedback(active.id, "UNAVAILABLE",
+                    "The other player is unavailable. This clue has not been consumed.");
+        }
+        MapObject clue = active.object;
+        boolean correct = bank.check(assignments.get(clue.id()), text);
+        Hint hint = new Hint(clue.id(), recipient, clue.number(),
+                Clue.directionFor(recipient, clue.number(), correct));
+        consumedClues.add(clue.id());
+        acceptedHints.put(clue.id(), hint);
+        pending.remove(player.id);
+        return new Interaction(active.id, correct ? "CLUE_CORRECT" : "CLUE_WRONG",
+                correct ? "Clue submitted. Your answer was correct."
+                        : "Clue submitted. Your answer was incorrect.",
+                player.team, 0, false, "CLUE", hint);
+    }
+
+    // Presence only: future networking recovery must coordinate pause and synchronisation.
+
+    public synchronized void setConnected(int playerId, boolean connected) {
+        if (!players.containsKey(playerId)) return;
+        if (connected) connectedPlayers.add(playerId);
+        else connectedPlayers.remove(playerId);
+    }
+
+    // Retained server-side state is available for future recovery, without delivery guarantees.
+
+    public synchronized List<Hint> hintsForRoute(int route) {
+        return acceptedHints.values().stream()
+                .filter(hint -> hint.recipientRoute() == route).toList();
     }
 
     public synchronized boolean isFull() { return players.size() >= GameConfig.MAX_PLAYERS; }
@@ -134,6 +189,7 @@ public class GameState {
         int[] start = maze.spawn(team);
         Player player = new Player(nextId++, name, team, start[0], start[1]);
         players.put(player.id, player);
+        connectedPlayers.add(player.id);
         return player;
     }
 
@@ -187,7 +243,8 @@ public class GameState {
         for (int y = 0; y < size; y++) for (int x = 0; x < size; x++) {
             MapObject object = maze.objectAt(player.row + y - radius, player.col + x - radius);
             if (object != null && object.team() == player.team
-                    && (collected.contains(object.id()) || object.type() == TileType.GATE
+                    && (collected.contains(object.id()) || consumedClues.contains(object.id())
+                    || object.type() == TileType.GATE
                     && gateOpen(player.team, object.number()))) {
                 view.setCharAt(y * (size + 1) + x, TileType.PATH);
             }

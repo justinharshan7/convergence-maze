@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.*;
 import static org.junit.Assert.*;
 
@@ -177,6 +178,102 @@ public class ServerIntegrationTest {
         assertEquals(5, rows.length);
         for (String row : rows) assertEquals(5, row.length());
         assertEquals('.', rows[2].charAt(2));
+    }
+
+    @Test public void correctCluesReachOnlyOtherPlayerForAllSixChoices() throws Exception {
+        exerciseClues(true);
+    }
+
+    @Test public void wrongCluesReachOnlyOtherPlayerForAllSixChoicesWithoutTimePenalty()
+            throws Exception {
+        exerciseClues(false);
+    }
+
+    private void exerciseClues(boolean correct) throws Exception {
+        Client a = connect(); a.send("JOIN A"); a.until("HIDE_PLAYERS");
+        Client b = connect(); b.send("JOIN B"); b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS");
+        var maze = com.convergence.game.Maze.load();
+        Set<String> prompts = new java.util.HashSet<>();
+        int[][] positions = {maze.spawn(0), maze.spawn(1)};
+        for (int team = 0; team < 2; team++) {
+            Client me = team == 0 ? a : b, other = team == 0 ? b : a;
+            for (int stage = 1; stage <= 3; stage++) {
+                var clue = maze.object(team, '?', stage);
+                walk(me, other, team, positions[team], clue.row(), clue.col(), stage - 1);
+                me.send("INTERACT");
+                String[] q = me.until("QUESTION ").split(" ", 4);
+                assertEquals("CLUE", q[2]);
+                assertTrue(prompts.add(q[3]));
+                other.expectSilence();
+                other.send("ANSWER " + q[1] + " wrong");
+                assertTrue(other.until("INTERACTION ").contains(" STALE "));
+                me.send("ANSWER " + q[1] + " " + (correct
+                        ? com.convergence.game.KeyProgressTest.solution(q[3]) : "wrong"));
+                assertTrue(me.until("INTERACTION ")
+                        .contains(correct ? " CLUE_CORRECT " : " CLUE_WRONG "));
+                assertFloorView(me.until("VIEW "));
+                String direction = com.convergence.game.Clue.directionFor(1 - team, stage, correct);
+                assertEquals("HINT At Choice " + stage + ", go " + direction + ".",
+                        other.read());
+                me.send("ANSWER " + q[1] + " wrong");
+                assertTrue(me.until("INTERACTION ").contains(" STALE "));
+                me.send("INTERACT");
+                assertTrue(me.until("INTERACTION ").contains(" CONSUMED "));
+                me.expectSilence(); other.expectSilence();
+
+                // Open this stage through ordinary key answers before visiting the next clue.
+
+                for (int keyNumber = stage * 3 - 2; keyNumber <= stage * 3; keyNumber++) {
+                    var key = maze.object(team, 'K', keyNumber);
+                    walk(me, other, team, positions[team], key.row(), key.col(), stage - 1);
+                    me.send("INTERACT");
+                    String[] keyQuestion = me.until("QUESTION ").split(" ", 4);
+                    assertEquals("KEY", keyQuestion[2]);
+                    assertTrue(prompts.add(keyQuestion[3]));
+                    me.send("ANSWER " + keyQuestion[1] + " "
+                            + com.convergence.game.KeyProgressTest.solution(keyQuestion[3]));
+                    assertTrue(me.until("INTERACTION ").contains(" COLLECTED "));
+                    me.until("KEY_FOUND ");
+                    if (keyNumber % 3 == 0) {
+                        assertEquals("GATE_OPEN " + team + " " + stage, me.until("GATE_OPEN "));
+                    }
+                    me.until("VIEW ");
+                }
+            }
+        }
+        assertEquals(24, prompts.size());
+        walk(a, b, 0, positions[0], 4, 6, 3);
+        a.send("MOVE RIGHT");
+        assertEquals("TIME 1140", a.until("TIME "));
+        assertEquals("TIME 1140", b.until("TIME "));
+    }
+
+    @Test public void missingRecipientRejectsWithoutConsumptionAndCancelReopensSameClue()
+            throws Exception {
+        Client a = connect(); a.send("JOIN A"); a.until("HIDE_PLAYERS");
+        a.send("MOVE LEFT"); a.until("VIEW "); a.until("HIDE_PLAYERS");
+        a.send("INTERACT");
+        String[] first = a.until("QUESTION ").split(" ", 4);
+        a.send("ANSWER " + first[1]);
+        assertTrue(a.until("INTERACTION ").contains(" INVALID "));
+        a.send("ANSWER " + first[1] + " wrong");
+        assertTrue(a.until("INTERACTION ").contains(" UNAVAILABLE "));
+        a.send("INTERACT");
+        assertArrayEquals(first, a.until("QUESTION ").split(" ", 4));
+        a.send("CANCEL " + first[1]);
+        assertTrue(a.until("INTERACTION ").contains(" CANCELLED "));
+        a.send("INTERACT");
+        String[] reopened = a.until("QUESTION ").split(" ", 4);
+        assertNotEquals(first[1], reopened[1]); assertEquals(first[3], reopened[3]);
+        Client b = connect(); b.send("JOIN B");
+        b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS");
+        a.send("ANSWER " + first[1] + " wrong");
+        assertTrue(a.until("INTERACTION ").contains(" STALE "));
+        a.send("ANSWER " + reopened[1] + " wrong");
+        assertTrue(a.until("INTERACTION ").contains(" CLUE_WRONG "));
+        assertFloorView(a.until("VIEW "));
+        assertEquals("HINT At Choice 1, go LEFT.", b.until("HINT "));
+        a.expectSilence(); b.expectSilence();
     }
 
     @Test public void socketMovementAndCancellationInvalidateIdsWithoutLeakingPrompts() throws Exception {

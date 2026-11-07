@@ -5,7 +5,7 @@ The agreed game now has **two players**, one on each route; both win or lose tog
 Java 17+, Maven, Swing, TCP port 5000. No application runtime libraries are required;
 JUnit is used only for development tests.
 
-## Current milestone: two-player key and gate progression
+## Current milestone: keys, gates and cross-player clues
 
 Implemented:
 
@@ -20,20 +20,28 @@ Implemented:
 - Existing click-to-focus and chat-format fixes are preserved.
 - All nine keys and three gates on each route: server-checked answers, exactly-once
   collection, route-specific gate requirements and floor views for completed objects.
+- Six one-shot clues: each guides the other route's matching choice, with private
+  correctness feedback and retained server-side hints.
 
 **This is an exploration build, not a complete round.** On both routes, stand on
-keys 1-9 and press E for a private question in a nonmodal answer panel. All 18 keys
-have distinct questions assigned for the lifetime of the server's game state.
+keys 1-9 or clues 1-3 and press E for a private question in a nonmodal answer panel.
+All 18 keys and six clues draw 24 distinct questions together, assigned for the
+lifetime of the server's game state.
 Wrong answers allow unlimited retries without a time penalty. Each route's keys
 {1,2,3}, {4,5,6} and {7,8,9} open only its gates 1, 2 and 3 respectively.
-Cancel or move away to end an interaction; press E to reopen the same key's question.
-Clue interactions explicitly report that they are not implemented.
+Cancel or move away to end an interaction; press E to reopen the same object's question.
+One valid clue submission consumes it even when wrong; the other player receives an
+absolute direction at their matching choice without learning whether the hint is correct.
+Consumed clues render as floor.
 The timer shows 20:00 and responds to traps but does not count down. Lobby/Ready, final riddle,
 complete round reset, and heartbeat/reconnection are still to implement. Disconnected
-players retain their allocated slots; restart the server between exploratory sessions.
+players retain their allocated slots. Known-unavailable recipients block clue submission
+without consuming it. Accepted hints stay server-side if delivery races with disconnect,
+but delivery is not guaranteed. Restart the server between exploratory sessions.
 
 User-confirmed manual checks: collecting keys 1-9 and opening Gates 1-3 on both routes.
-This confirmation does not cover other manual checks; see the hand-off checklist.
+The user also confirmed clue interaction works manually, without confirming every
+clue scenario. Other manual checks remain unverified; see the hand-off checklist.
 
 ## Run in Windows / IntelliJ
 
@@ -63,7 +71,7 @@ Tests launch temporary servers on OS-assigned ports and do not need a display or
   Only that player can submit its active answer while still on the tile. Correct answers
   collect once; wrong answers retain the question for unlimited retries without a penalty.
 - Each route's keys 1–3, 4–6 and 7–9 unlock gates 1, 2 and 3 respectively.
-- Not implemented: **A's Clue n helps B's Choice n; B's Clue n helps A's Choice n.** Submit once per
+- Implemented: **A's Clue n helps B's Choice n; B's Clue n helps A's Choice n.** Submit once per
   clue per round, then disable it. Correct answer sends a correct direction to the other
   player; wrong answer sends a wrong direction. The answering player learns the outcome
   and may discuss it in chat. Only stepping on a trap costs a minute.
@@ -72,9 +80,13 @@ Tests launch temporary servers on OS-assigned ports and do not need a display or
 - Implemented: both routes can reach the shared centre after opening their three gates;
   the other player is visible there only within the 5 x 5 view. Not implemented: the shared
   final riddle, shown with a blank for each answer letter, and cooperative win/lose handling.
-- Not implemented: detect a disconnected client, pause gameplay/timer, reserve its session for 30 seconds
-  and recover authoritative progress on reconnection. A reconnect timeout or time expiry
-  ends the round. Return to the lobby; both must be connected and Ready for another round.
+- Networking milestone, not implemented: after either disconnect is detected, pause
+  gameplay and the shared timer for both players, blocking movement and answers while
+  preserving progression, consumed clues, hints and pending questions. Allow 30 seconds
+  from detection for server-issued-token reconnection. Resume only after both clients
+  are connected and synchronised; otherwise end the round and return to the lobby.
+  A new round requires both connected and Ready. Current presence tracking only supports
+  the interim clue policy; it does not implement this pause/recovery lifecycle.
 - Not implemented: a new round using the same map with reset progress and new questions.
   The current restart helper resets positions and pending interactions only.
 
@@ -82,7 +94,7 @@ Tests launch temporary servers on OS-assigned ports and do not need a display or
 
 | Owner | Files / next task |
 |---|---|
-| Harshan | `game/*`, map resources, UI classes except `NetworkClient`; all keys/gates integrated; owns visibility rules and which updates reach which player/route, coordinating routing integration with networking; cross-player clues remain next |
+| Harshan | `game/*`, map resources, UI classes except `NetworkClient`; keys/gates/clues integrated; owns visibility rules and permitted updates, coordinating routing and future recovery integration with networking |
 | Networking owner (Rathishan or Anusikan) | `GameServer`, `ClientHandler`, `Lobby`, `NetworkClient`; transport and handler wiring implement Harshan's visibility/update-routing requirements; coordinate Ready and recovery contracts |
 | Features owner (other teammate) | `GameTimer`, `QuestionBank`, `ChatRelay`, `questions.txt`; question assignment/checking, countdown and reset contracts |
 | Shared | Coordinate `Protocol.java`, `GameConfig.java` and test/dependency changes before parallel work |

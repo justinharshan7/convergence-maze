@@ -11,9 +11,9 @@ import java.util.Random;
 /**
  * OWNER: Features part (Member 2 or 3).
  * Loads questions.txt (one per line: question|answer) and gives random ones.
- * Supplies distinct key questions and checks answers on the server. GameState keeps
- * each key's assignment stable; the current resource has 18 prompts, nine per route.
- * TODO: question categories/content for clues and the final puzzle, and new assignments
+ * Supplies distinct key/clue questions and checks answers on the server. GameState keeps
+ * assignments stable; the current resource has 24 prompts for both routes together.
+ * TODO: question categories/content for the final puzzle, and new assignments
  *   when a full round reset is implemented.
  */
 public class QuestionBank {

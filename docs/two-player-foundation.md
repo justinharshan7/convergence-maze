@@ -1,24 +1,25 @@
 # Two-player foundation hand-off
 
-## Key and gate integration contract
+## Key, gate and clue integration contract
 
-The current integration supports keys 1-9 on both routes with 18 distinct prompts
+The current integration supports keys 1-9 and clues 1-3 on both routes with 24 distinct prompts
 assigned once per server GameState through the existing QuestionBank. Answers remain
 server-side. GameState owns pending interactions, answer eligibility, collection and
 gate checks; ClientHandler only dispatches and routes results. NetworkClient and
 GameConfig are unchanged. Networking/features owners should retain these interfaces
 when adding later milestones; their individual teammate assignments remain undecided.
 
-- Existing: `QUESTION <id> KEY <prompt>`, `ANSWER <id> <text>`,
+- Existing: `QUESTION <id> <KEY|CLUE> <prompt>`, `ANSWER <id> <text>`,
   `KEY_FOUND <route> <number>`, `GATE_OPEN <route> <gateNumber 1-3>`.
 - Retained from Gate 1: `CANCEL <id>` and requester-only
   `INTERACTION <id-or-> <status> <message>`.
 - Statuses: RETRY (same active ID and prompt, unlimited, no time penalty), CANCELLED,
-  STALE, UNSUPPORTED, EMPTY and COLLECTED. Successful movement emits CANCELLED with
+  STALE, EMPTY and COLLECTED. Clues add CLUE_CORRECT, CLUE_WRONG, CONSUMED,
+  UNAVAILABLE and INVALID. Successful movement emits CANCELLED with
   `-` and invalidates any pending interaction. Blocked movement does not cancel.
 - IDs are interaction tokens, distinct from stable key/question assignments. A stale
   answer or cancellation cannot affect a newer interaction. Reward events go only
-  to the route; refreshed VIEW renders collected keys and open gates as floor.
+  to the route; refreshed VIEW renders collected keys, open gates and consumed clues as floor.
 - `GameState.interact/answer/cancel` return typed `Interaction` results. Answer text
   is checked using QuestionBank.check; handlers and UI contain no reward rules.
 - No wire fields, Protocol constants, GameConfig values or UI changes are needed for
@@ -28,7 +29,53 @@ when adding later milestones; their individual teammate assignments remain undec
 
 Gate 1 requires this route's explicit keys {1,2,3}; Gate 2 requires {4,5,6};
 Gate 3 requires {7,8,9}. A total count or the other route's keys cannot unlock a gate.
-Clues remain explicitly unsupported. Map resources and MazePanel rendering are unchanged.
+Map resources and MazePanel rendering are unchanged.
+
+## One-shot clue contract and direction mapping
+
+Stand on your own clue and press E. A-Clue-n guides B-Choice-n, and the reverse.
+Each valid nonblank submitted answer consumes that clue, regardless of correctness.
+Cancellation, movement away, blank answers and rejected/stale submissions do not consume it.
+Keys retain unlimited free wrong-answer retries. Neither clue outcome changes time.
+
+- Answering socket: `INTERACTION <id> CLUE_CORRECT <message>` or
+  `INTERACTION <id> CLUE_WRONG <message>`. Both close the nonmodal question panel.
+- Other route only: `HINT At Choice <n>, go <direction>.` It contains no correctness
+  flag, answer, opposing position or hidden map data. GameWindow displays it in chat.
+- Repeated E on a consumed clue: `INTERACTION - CONSUMED <message>`.
+- A blank clue answer returns `INVALID`; an unavailable sender/recipient returns
+  `UNAVAILABLE`. Both preserve the pending question and clue for a later submission.
+- `GameState.Interaction` now carries question kind and an optional immutable Hint.
+  `ClientHandler` routes the typed result; gameplay rules stay in GameState/Clue.
+  These semantics are documented in shared Protocol; rebuild client/server together.
+
+Directions mean the first step from the recipient's numbered choice in absolute screen
+coordinates. Clue.directionFor is keyed by recipient route, not the clue owner's route.
+Map tests follow each branch with the original junction blocked, proving the correct
+branch reaches the next key and the wrong branch reaches the linked trap.
+
+| Recipient route | Choice | Correct | Wrong |
+|---|---|---|---|
+| A | 1 | DOWN | RIGHT |
+| B | 1 | DOWN | LEFT |
+| A | 2 | DOWN | LEFT |
+| B | 2 | DOWN | RIGHT |
+| A | 3 | RIGHT | DOWN |
+| B | 3 | LEFT | DOWN |
+
+Interim disconnect handling is deliberately limited. GameState tracks detected presence;
+ClientHandler marks its player unavailable on EOF/error. Submission checks presence and
+atomically stores the accepted hint before routing, so a later disconnect cannot erase it.
+No network I/O runs under the game-state lock. `hintsForRoute()` returns retained immutable
+hint state for future recovery integration. There is no acknowledgement, automatic replay,
+token reconnection or delivery guarantee. Undetected disconnects may still race with acceptance.
+
+Confirmed networking milestone (not implemented): after either disconnect is detected,
+pause gameplay/timer for BOTH players, reject movement and answer submissions during
+the pause, and preserve keys, gates, consumed clues, hints and pending questions.
+Allow 30 seconds from detection for server-issued-token reconnection. Resume only after
+both clients are connected and synchronised; otherwise end the round and return to the
+lobby. Presence updates here do not implement that pause or reset pending questions.
 
 ## Visibility and update-routing responsibility
 
@@ -40,33 +87,34 @@ Harshan. This does not move transport logic into GameState or gameplay rules int
 Current routing matches the implementation:
 
 - `GameState.viewFor()` supplies a masked 5 x 5 view for one player. JOIN, successful
-  movement, trap return and key collection send that player an authoritative VIEW.
+  movement, trap return, key collection and clue consumption send an authoritative VIEW.
 - QUESTION and INTERACTION feedback go only to the requesting socket; answers are
   checked server-side and never included in those messages.
 - KEY_FOUND and GATE_OPEN go only to the collecting route. All three gate numbers
   use the same routing, and the collector receives a refreshed floor view.
+- HINT goes only to the other route; the clue owner alone receives correctness feedback.
 - `visiblePlayersFor()` controls centre-only, in-range positions. After joins/movement,
   `refreshVisibility()` calls `refreshVisiblePlayers()`, clearing stale positions with
   HIDE_PLAYERS before sending allowed POS updates. Private routes stay hidden.
 - Chat and TIME updates are global. TRAP notifications and checkpoint return affect
   the trapped player's route/player; the shared timer loses 60 seconds.
 
-Coordinate future clue hints and round/recovery updates against these recipient rules
-before changing shared protocol fields. Clue hints and round/recovery routing are not
-implemented yet.
+Coordinate future round/recovery updates against these recipient rules before changing
+shared protocol fields. Full round/recovery routing remains unfinished.
 
 Restart still resets positions only (and invalidates pending interactions), preserving
-progress and assignments. Full round reset/new assignments remain future work.
+progress, clue consumption, accepted hints and assignments. Full reset/new assignments
+remain future work; consumption lasts for the current GameState.
 Rebuild server and clients together. No live Swing verification is implied by tests.
 
 ## Extension flow and verification checklist
 
 ```mermaid
 flowchart TD
-    A[Inspect Git, ownership and existing code] --> B[Assign 18 distinct stable questions]
-    B --> C[Support keys 4-9 on both routes]
-    C --> D[Check key sets for Gates 2-3]
-    D --> E[Refresh authoritative movement and views]
+    A[Inspect Git, ownership and existing code] --> B[Assign 24 distinct stable questions]
+    B --> C[Validate all six recipient direction pairs against map branches]
+    C --> D[Consume valid clue submissions and retain accepted hints]
+    D --> E[Route private results and hints; refresh authoritative views]
     E --> F[Run automated tests and diff check]
     F --> G{Checks pass?}
     G -->|No| H[Fix rules, content or tests]
@@ -77,16 +125,19 @@ flowchart TD
 
 Implementation:
 
-- [x] Inspect clean feature branch at 76e6f62 and ownership instructions.
-- [x] Implement 18 stable assignments and all three route-specific gate groups.
+- [x] Inspect clean feature branch at 2ae2f13 and ownership instructions.
+- [x] Implement 24 stable assignments while retaining all key/gate groups.
 - [x] Retain ownership, position checks, free retries, cancellation and replay rejection.
 - [x] Keep authoritative floor views, map layout, rendering and existing UI boundaries.
-- [x] Leave clues unsupported and document the shared game/network accessor.
+- [x] Consume clues once; route private correctness and other-player hints.
+- [x] Verify all six direction mappings against map branches.
+- [x] Reject unavailable recipients without consumption; retain accepted hints.
+- [x] Document shared semantics and future networking pause/recovery requirements.
 
 Automated tests:
 
-- [x] Maven verify: 17 tests passed; zero failures, errors or skips.
-- [x] git diff --check passed.
+- [x] Final Maven verify: 26 tests passed, zero failures, errors or skips.
+- [x] Final git diff --check passed.
 
 Manual tests (recorded from the user's confirmation; no additional checks are implied):
 
@@ -94,14 +145,18 @@ Manual tests (recorded from the user's confirmation; no additional checks are im
 - [x] User confirmed opening Gates 1-3 on route A.
 - [x] User confirmed collecting keys 1-9 on route B.
 - [x] User confirmed opening Gates 1-3 on route B.
+- [x] User confirmed clue interaction works manually, without specifying all scenarios.
 - [ ] Manually check wrong-answer retries, cancellation/reopening and stale submissions.
 - [ ] Manually check premature gate blocking, route isolation, floor rendering and passage.
 - [ ] Check chat, maze focus, resizing to a 5 x 5 view and trap/checkpoint behavior.
-- [ ] Press E on a clue and confirm the unsupported message.
+- [ ] On both routes, answer each clue correctly and wrongly in fresh server sessions.
+- [ ] Verify only the other player sees the numbered direction; only the owner sees correctness.
+- [ ] Check consumed floor views and cancel/reopen before submission.
+- [ ] Check unavailable-recipient feedback without consumption; no recovery/pause is claimed.
 
-Commit/push (authorized after verification; actual completion is reported in the Git hand-off):
+Commit/push (authorized after verification; completion is recorded in the Git hand-off):
 
-- [ ] Commit the reviewed milestone and focused cleanup after checks pass.
+- [ ] Commit the reviewed clue milestone after checks pass.
 - [ ] Push only feature/harshan-two-player-map without force; review/merge separately.
 
 Verification used IntelliJ's bundled Maven:
@@ -112,12 +167,19 @@ git diff --check
 ```
 
 The initial sandbox attempt could not access the cached JUnit jar during test compilation.
-The permitted rerun passed all 17 tests (4 state, 4 key progression, 4 map, 5 socket).
+The final permitted Maven verify run passed 26 tests: 6 clue, 4 state, 4 key progression,
+4 map and 8 socket tests. The agent performed no live Swing checks. The user confirmed
+clue interaction works manually; the individual scenarios above remain unchecked.
 Socket coverage walks all 18 keys and all six gates, checks premature collision and
 private prompts, repeats wrong answers without changing time, rejects replays and
 checks floor views. State tests additionally collect keys out of order to prove exact
 key-set requirements and independent routes. Interaction cancellation/ownership and
 the original map, chat, trap and allocation regressions remain covered.
+Clue tests cover both outcomes for all six mappings, one-shot consumption, concurrent
+submissions, 24 distinct assignments, stable cancellation/reopening, stale/forged/off-tile
+and blank rejection, unavailable recipients and retained hints after a delivery race.
+Socket tests assert the other player's exact HINT line with no preceding correctness
+message and show both clue outcomes leave time unchanged before a trap deducts 60 seconds.
 
 Future changes remain separated: layout/coordinates in maps and Maze/MapObject;
 eligibility and rewards in GameState; question content/checking in QuestionBank and
@@ -128,7 +190,7 @@ in MazePanel with image resources. No artwork is added by this extension.
 
 The original foundation replaced the four-player prototype with two players. Its
 key-reward milestone is now extended to all nine keys and three gates on both routes.
-Clue rewards, lobby/Ready, countdown, final riddle/win/lose, full round reset and session
+Lobby/Ready, countdown, final riddle/win/lose, full round reset and session
 recovery remain unfinished. The original notes below describe map and wire foundations;
 the current integration contract and checklist above describe the working progression.
 
@@ -181,8 +243,8 @@ one another's positions. Views always mask the other private route even from the
 
 1. Preserve the key/gate contract above and coordinate new Ready/round-phase interfaces.
    Do not duplicate game-rule checks in the UI or `ClientHandler`.
-2. Integrate A-Clue-1 -> B-Choice-1 and the reverse. One submitted answer consumes
-   the clue; wrong answer is not a time penalty. Mirror hint directions correctly.
+2. Integrate retained hints, detected presence and pending questions into networking's
+   coordinated pause, token recovery and synchronisation lifecycle described above.
 3. Add Ready/round state and countdown, then final riddle/reset and
    heartbeat + 30-second recovery. Do not claim those are implemented by this foundation.
 
