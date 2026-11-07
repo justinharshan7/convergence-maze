@@ -6,11 +6,39 @@ import java.util.*;
 import static org.junit.Assert.*;
 
 public class KeyProgressTest {
+    @Test public void assignmentsUseSeparateKeyAndClueCategories() throws Exception {
+        QuestionBank bank = new QuestionBank(); bank.load();
+        GameState state = new GameState(bank);
+        Player a = state.addPlayer("A"), b = state.addPlayer("B");
+        Maze maze = Maze.load();
+        Set<String> prompts = new HashSet<>();
+        for (Player player : List.of(a, b)) {
+            for (char type : new char[]{'K', '?'}) {
+                var category = type == 'K' ? QuestionBank.Category.KEY : QuestionBank.Category.CLUE;
+                Set<String> expected = new HashSet<>();
+                bank.questions(category).forEach(q -> expected.add(q.text));
+                for (int number = 1; number <= (type == 'K' ? 9 : 3); number++) {
+                    var object = maze.object(player.team, type, number);
+                    player.row = object.row(); player.col = object.col();
+                    var question = state.interact(player.id);
+                    assertEquals("QUESTION", question.status());
+                    assertTrue(expected.contains(question.text()));
+                    assertTrue(prompts.add(question.text()));
+                }
+            }
+        }
+        assertEquals(24, prompts.size());
+        assertEquals(32, bank.selectKeys(32).size());
+        assertEquals(14, bank.selectClues(14).size());
+    }
     public static String solution(String prompt) throws Exception {
         try (var reader = new java.io.BufferedReader(new java.io.InputStreamReader(
-                KeyProgressTest.class.getResourceAsStream("/questions.txt")))) {
+                KeyProgressTest.class.getResourceAsStream("/questions.txt"), java.nio.charset.StandardCharsets.UTF_8))) {
             return reader.lines().filter(s -> !s.startsWith("#") && s.contains("|"))
-                    .filter(s -> s.substring(0, s.lastIndexOf('|')).equals(prompt))
+                    .filter(s -> {
+                        String[] fields = s.split("\\|", -1);
+                        return fields[fields.length - 2].equals(prompt);
+                    })
                     .map(s -> s.substring(s.lastIndexOf('|') + 1)).findFirst().orElseThrow();
         }
     }
@@ -136,7 +164,7 @@ public class KeyProgressTest {
             assertTrue(bank.check(q, " " + q.answer.toUpperCase(Locale.ROOT) + " "));
         }
         try {
-            bank.distinct(25);
+            bank.distinct(27);
             fail("Insufficient question content must fail instead of reusing prompts");
         } catch (IllegalStateException expected) {
             assertTrue(expected.getMessage().contains("Not enough"));

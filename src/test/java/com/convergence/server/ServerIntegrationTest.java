@@ -65,6 +65,48 @@ public class ServerIntegrationTest {
         Client client = new Client(port); clients.add(client); return client;
     }
 
+    @Test public void countdownWaitsForBothPlayersBroadcastsAndLosesAtZero() throws Exception {
+        Client a = connect(); a.send("JOIN A"); a.until("HIDE_PLAYERS");
+        a.socket.setSoTimeout(1200);
+        try { fail("Timer started with one player: " + a.read()); }
+        catch (SocketTimeoutException expected) { }
+        finally { a.socket.setSoTimeout(3000); }
+        Client b = connect(); b.send("JOIN B");
+        b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS");
+        assertEquals("TIME 1199", a.until("TIME "));
+        assertEquals("TIME 1199", b.until("TIME "));
+        a.send("JOIN Duplicate");
+        assertEquals("TIME 1198", a.until("TIME "));
+        assertEquals("TIME 1198", b.until("TIME "));
+        move(a, b, "DOWN"); move(a, b, "DOWN");
+        completeCheckpoint(a, b, 1);
+        int previousSeconds = 1198;
+        for (int trap = 0; trap < 20; trap++) {
+            for (int step = 0; step < 3; step++) move(a, b, "RIGHT");
+            a.send("MOVE RIGHT");
+            int remaining;
+            do {
+                remaining = Integer.parseInt(a.until("TIME ").substring(5));
+            } while (remaining > Math.max(0, previousSeconds - 60));
+            assertTrue("Countdown plus 60-second trap penalty", remaining >= Math.max(0, previousSeconds - 65));
+            String update = "TIME " + remaining;
+            assertEquals(update, b.until(update));
+            previousSeconds = remaining;
+            if (trap == 19) {
+                assertEquals(0, remaining);
+                assertEquals("LOSE", a.until("LOSE"));
+                assertEquals("LOSE", b.until("LOSE"));
+            }
+            a.until("HIDE_PLAYERS"); b.until("HIDE_PLAYERS");
+        }
+        a.send("MOVE DOWN"); a.send("INTERACT");
+        // No further countdown, reward, movement or repeated loss after expiry.
+        a.socket.setSoTimeout(1200);
+        try { fail("Unexpected message after loss: " + a.read()); }
+        catch (SocketTimeoutException expected) { }
+        b.expectSilence();
+    }
+
     @Test public void twoRoutesChatAndCapacityWorkThroughRealSockets() throws Exception {
         Client a = connect(); a.send("JOIN Harshan");
         assertEquals("WELCOME 1 0", a.until("WELCOME "));
@@ -102,11 +144,11 @@ public class ServerIntegrationTest {
         for (int i=0;i<3;i++) move(a,b,"RIGHT");
         a.send("MOVE RIGHT");
         assertTrue(a.until("VIEW ").startsWith("VIEW 4 7 "));
-        assertEquals("TIME 1140", a.until("TIME "));
+        a.penalizedTime();
         assertEquals("TRAP 1", a.until("TRAP "));
         assertTrue(a.until("VIEW ").startsWith("VIEW 4 3 "));
         a.until("HIDE_PLAYERS");
-        assertEquals("TIME 1140", b.until("TIME "));
+        b.penalizedTime();
         b.until("HIDE_PLAYERS");
         b.send("MOVE DOWN");
         assertTrue(b.until("VIEW ").startsWith("VIEW 5 43 "));
@@ -228,8 +270,8 @@ public class ServerIntegrationTest {
 
         walk(a, b, 0, positions[0], 4, 6, 3);
         a.send("MOVE RIGHT");
-        assertEquals("TIME 1140", a.until("TIME "));
-        assertEquals("TIME 1140", b.until("TIME "));
+        a.penalizedTime();
+        b.penalizedTime();
     }
 
     private void assertFloorView(String message) {
@@ -250,7 +292,7 @@ public class ServerIntegrationTest {
         String[] question = client.until("FINAL_PUZZLE ").split(" ", 7);
         assertEquals(jar[1], question[1]);
         assertEquals(progress, Integer.parseInt(question[3])); assertEquals("3", question[4]);
-        assertEquals(com.convergence.game.FinalPuzzleTest.solution(question[6]).length(),
+        assertEquals(com.convergence.game.FinalPuzzleTest.solution(question[6]).replace(" ", "").length(),
                 Integer.parseInt(question[5]));
         return new FinalFrame(question[1], question[2], progress,
                 Integer.parseInt(question[5]), question[6]);
@@ -325,9 +367,9 @@ public class ServerIntegrationTest {
         a.send("ANSWER " + second.token() + " wrong");
         assertTrue(a.until("INTERACTION ").contains(" NOT_READY "));
         a.send("MOVE RIGHT"); a.until("VIEW ");
-        assertEquals("TIME 1140", a.until("TIME "));
+        a.penalizedTime();
         a.until("TRAP "); a.until("VIEW "); a.until("HIDE_PLAYERS");
-        assertEquals("TIME 1140", b.until("TIME ")); b.until("HIDE_PLAYERS");
+        b.penalizedTime(); b.until("HIDE_PLAYERS");
         aPosition[0] = 4; aPosition[1] = 3;
         walk(a, b, 0, aPosition, 6, 23, 3);
         chatBarrier(a, b);
@@ -364,6 +406,14 @@ public class ServerIntegrationTest {
         assertEquals("CHAT A : adventure begins", a.until("CHAT "));
         assertEquals("CHAT A : adventure begins", b.until("CHAT "));
         assertEquals(3, prompts.size());
+        // After WIN there must be no further clock ticks or timeout notification.
+        for (Client client : List.of(a, b)) {
+            client.captureTime = true;
+            client.socket.setSoTimeout(1200);
+            try { fail("Message after victory: " + client.readRaw()); }
+            catch (SocketTimeoutException expected) { }
+            finally { client.captureTime = false; client.socket.setSoTimeout(3000); }
+        }
     }
 
     private String finalVictory(Client client, String session) throws Exception {
@@ -454,8 +504,8 @@ public class ServerIntegrationTest {
         assertEquals(24, prompts.size());
         walk(a, b, 0, positions[0], 4, 6, 3);
         a.send("MOVE RIGHT");
-        assertEquals("TIME 1140", a.until("TIME "));
-        assertEquals("TIME 1140", b.until("TIME "));
+        a.penalizedTime();
+        b.penalizedTime();
     }
 
     @Test public void missingRecipientRejectsWithoutConsumptionAndCancelReopensSameClue()
@@ -693,6 +743,7 @@ public class ServerIntegrationTest {
         final Socket socket;
         final BufferedReader in;
         final PrintWriter out;
+        boolean captureTime;
         int route = -1, row, col, openedGates, questionClue;
         final Set<Integer> submitted = new java.util.HashSet<>();
         final Set<Integer> collected = new java.util.HashSet<>();
@@ -711,7 +762,8 @@ public class ServerIntegrationTest {
             return text;
         }
         String readRaw() throws IOException {
-            String text=in.readLine();
+            String text;
+            do { text=in.readLine(); } while (text != null && text.startsWith("TIME ") && !captureTime);
             if (text==null) throw new EOFException("Unexpected socket close");
             String[] p = text.split(" ", 4);
             if (p[0].equals("WELCOME")) route = Integer.parseInt(p[2]);
@@ -730,8 +782,11 @@ public class ServerIntegrationTest {
             return text;
         }
         String until(String prefix) throws IOException {
-            for (int n=0;n<30;n++) { String text=read(); if(text.startsWith(prefix)) return text; }
-            throw new AssertionError("Did not receive " + prefix);
+            captureTime = prefix.startsWith("TIME ");
+            try {
+                for (int n=0;n<100;n++) { String text=read(); if(text.startsWith(prefix)) return text; }
+                throw new AssertionError("Did not receive " + prefix);
+            } finally { captureTime = false; }
         }
         String untilRaw(String prefix) throws IOException {
             for (int n = 0; n < 30; n++) {
@@ -748,9 +803,18 @@ public class ServerIntegrationTest {
         }
         void expectSilence() throws IOException {
             socket.setSoTimeout(200);
-            try { fail("Unexpected message: " + read()); }
+            try {
+                String line;
+                do { line = read(); } while (line.startsWith("TIME "));
+                fail("Unexpected message: " + line);
+            }
             catch (SocketTimeoutException expected) { /* absence of leaked route updates */ }
             finally { socket.setSoTimeout(3000); }
+        }
+        void penalizedTime() throws IOException {
+            int seconds;
+            do { seconds = Integer.parseInt(until("TIME ").substring(5)); } while (seconds > 1140);
+            assertTrue("Trap penalty plus countdown", seconds > 1100);
         }
         public void close() throws IOException { socket.close(); }
     }

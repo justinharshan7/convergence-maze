@@ -50,20 +50,21 @@ public class GameState {
         finalPuzzle = new FinalPuzzle(bank.distinctFinal(FinalPuzzle.TOTAL));
     }
 
-    // Draw keys and clues together so all 24 assignments are distinct and stable.
+    // Reserve 18 KEY and six CLUE prompts; assignments remain distinct and stable.
 
     private void assignQuestions() {
         int keysPerRoute = GameConfig.KEYS_PER_TEAM;
-        List<QuestionBank.Question> questions = bank.distinct(24);
-        int index = 0;
+        List<QuestionBank.Question> keys = bank.selectKeys(18);
+        List<QuestionBank.Question> clues = bank.selectClues(6);
+        int keyIndex = 0, clueIndex = 0;
         for (int team = 0; team < GameConfig.MAX_PLAYERS; team++) {
             for (int number = 1; number <= keysPerRoute; number++) {
                 String keyId = maze.object(team, TileType.KEY, number).id();
-                assignments.put(keyId, questions.get(index++));
+                assignments.put(keyId, keys.get(keyIndex++));
             }
             for (int number = 1; number <= 3; number++) {
                 String clueId = maze.object(team, TileType.CLUE, number).id();
-                assignments.put(clueId, questions.get(index++));
+                assignments.put(clueId, clues.get(clueIndex++));
             }
         }
     }
@@ -198,8 +199,8 @@ public class GameState {
             return feedback(id, "STALE", "This final question is no longer active.");
         }
         if (!finalEligible()) return finalNotReady(id);
-        if (!text.trim().matches("[a-zA-Z]+")) {
-            return feedback(id, "INVALID", "Enter a single alphabetic word.");
+        if (!text.trim().matches("[a-zA-Z]+( [a-zA-Z]+)*")) {
+            return feedback(id, "INVALID", "Enter alphabetic words separated by spaces.");
         }
         if (!finalPuzzle.submit(bank, text)) {
             return feedback(id, "RETRY", "Incorrect. Try again; no penalty.");

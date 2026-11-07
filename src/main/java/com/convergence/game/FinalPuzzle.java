@@ -26,7 +26,7 @@ public class FinalPuzzle {
 
     public FinalPuzzle(List<QuestionBank.Question> questions) {
         if (questions.size() != TOTAL || questions.stream().map(q -> q.text).distinct().count()
-                != TOTAL || questions.stream().anyMatch(q -> !q.answer.matches("[a-zA-Z]+"))) {
+                != TOTAL || questions.stream().anyMatch(q -> !q.answer.matches("[a-zA-Z]+( [a-zA-Z]+)*"))) {
             throw new IllegalArgumentException("Finale needs three distinct alphabetic questions");
         }
         this.questions = List.copyOf(questions);
@@ -39,7 +39,7 @@ public class FinalPuzzle {
         if (won()) return new Snapshot(sessionId, "-", completed, TOTAL, 0, "");
         QuestionBank.Question question = questions.get(completed);
         return new Snapshot(sessionId, "q" + (completed + 1), completed, TOTAL,
-                question.answer.length(), question.text);
+                question.answer.replace(" ", "").length(), question.text);
     }
 
     Snapshot open() { opened = true; return snapshot(); }

@@ -1,35 +1,28 @@
 package com.convergence.server;
 
-import java.io.BufferedReader;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Random;
-import java.util.Locale;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
 
-/**
- * OWNER: Features part (Member 2 or 3).
- * Loads questions.txt (one per line: question|answer) and gives random ones.
- * Supplies distinct key/clue questions and checks answers on the server. GameState keeps
- * assignments stable; the resource has 24 route prompts and three separate final prompts.
- * FINAL-prefixed entries form a separate alphabetic finale category.
- * TODO: new assignments when a full round reset is implemented.
- */
+/** Categorized questions and server-side assignments for one round. */
 public class QuestionBank {
+    public enum Category { KEY, CLUE, FINAL }
+
     public static class Question {
+        public final Category category;
         public final String text;
         public final String answer;
 
-        public Question(String text, String answer) {
+        public Question(String text, String answer) { this(Category.KEY, text, answer); }
+        public Question(Category category, String text, String answer) {
+            this.category = Objects.requireNonNull(category);
             this.text = text;
             this.answer = answer;
         }
     }
 
     private final List<Question> questions = new ArrayList<>();
-    private final List<Question> finalQuestions = new ArrayList<>();
+    private final Set<String> assigned = new HashSet<>();
     private final Random random = new Random();
     private final boolean devShortcuts;
 
@@ -38,59 +31,79 @@ public class QuestionBank {
     public QuestionBank(boolean devShortcuts) { this.devShortcuts = devShortcuts; }
 
     public void load() throws IOException {
-        questions.clear();
-        finalQuestions.clear();
         InputStream in = QuestionBank.class.getResourceAsStream("/questions.txt");
         if (in == null) throw new IOException("questions.txt not found");
-        try (BufferedReader br = new BufferedReader(new InputStreamReader(in))) {
-            String line;
-            while ((line = br.readLine()) != null) {
-                line = line.trim();
-                if (line.isEmpty() || line.startsWith("#")) continue;
-                int bar = line.lastIndexOf('|');
-                if (bar <= 0) continue;
-                boolean finale = line.startsWith("FINAL|");
-                String prompt = line.substring(finale ? 6 : 0, bar).trim();
-                String answer = line.substring(bar + 1).trim().toLowerCase(Locale.ROOT);
-                if (finale && (prompt.isBlank() || !answer.matches("[a-z]+"))) {
-                    throw new IOException("Final questions require a prompt and alphabetic answer");
-                }
-                (finale ? finalQuestions : questions).add(new Question(prompt, answer));
-            }
-        }
+        load(in);
     }
 
-    public Question random() {
-        if (questions.isEmpty()) return null;
-        return questions.get(random.nextInt(questions.size()));
+    /** Load UTF-8 data atomically and begin a fresh assignment round. Closes the stream. */
+    public synchronized void load(InputStream in) throws IOException {
+        List<Question> loaded = new ArrayList<>();
+        Set<String> prompts = new HashSet<>();
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+            String line;
+            int number = 0;
+            while ((line = reader.readLine()) != null) {
+                number++;
+                line = line.trim();
+                if (line.isEmpty() || line.startsWith("#")) continue;
+                String[] fields = line.split("\\|", -1);
+                Category category = Category.KEY;
+                if (fields.length == 3) {
+                    try { category = Category.valueOf(fields[0].trim()); }
+                    catch (IllegalArgumentException e) { throw new IOException("Invalid category at line " + number, e); }
+                } else if (fields.length != 2) {
+                    throw new IOException("Invalid question at line " + number);
+                }
+                String text = fields[fields.length - 2].trim();
+                String answer = fields[fields.length - 1].trim().toLowerCase(Locale.ROOT);
+                if (text.isEmpty() || answer.isEmpty() || !prompts.add(text))
+                    throw new IOException("Blank or duplicate question at line " + number);
+                loaded.add(new Question(category, text, answer));
+            }
+        }
+        questions.clear();
+        questions.addAll(loaded);
+        resetRound();
+    }
+
+    /** Legacy sampling with replacement; does not reserve a round assignment. KEY only. */
+    public synchronized Question random() {
+        List<Question> keys = questions(Category.KEY);
+        return keys.isEmpty() ? null : keys.get(random.nextInt(keys.size()));
     }
 
     public boolean check(Question q, String given) {
-        if (devShortcuts && given.trim().equals("qqq")) return true;
-        return q.answer.equals(given.trim().toLowerCase(Locale.ROOT));
+        return q != null && given != null && ((devShortcuts && given.trim().equals("qqq"))
+                || q.answer.trim().equalsIgnoreCase(given.trim()));
     }
 
-    /** Sample through the existing service, without replacement; fail instead of reusing prompts. */
-    public List<Question> distinct(int count) {
-        return distinctFrom(questions, count);
+    public synchronized List<Question> questions(Category category) {
+        Objects.requireNonNull(category);
+        return questions.stream().filter(q -> q.category == category).toList();
     }
 
-    // Finale content never enters the key/clue assignment pool.
+    /** Legacy entry point reserves KEY questions for the current round. */
+    public List<Question> distinct(int count) { return distinct(Category.KEY, count); }
 
-    public List<Question> distinctFinal(int count) {
-        return distinctFrom(finalQuestions, count);
+    /** Random assignments without replacement across calls. Failure consumes nothing. */
+    public synchronized List<Question> distinct(Category category, int count) {
+        if (count < 0) throw new IllegalArgumentException("Negative question count");
+        List<Question> available = new ArrayList<>(questions(category).stream()
+                .filter(q -> !assigned.contains(q.text)).toList());
+        if (available.size() < count) throw new IllegalStateException("Not enough unassigned " + category + " questions");
+        Collections.shuffle(available, random);
+        List<Question> selection = List.copyOf(available.subList(0, count));
+        selection.forEach(q -> assigned.add(q.text));
+        return selection;
     }
 
-    private List<Question> distinctFrom(List<Question> source, int count) {
-        List<Question> pool = source.stream().filter(q -> !q.text.isBlank() && !q.answer.isBlank())
-                .collect(java.util.stream.Collectors.toMap(q -> q.text, q -> q, (a, b) -> a))
-                .values().stream().toList();
-        if (pool.size() < count) throw new IllegalStateException("Not enough distinct validated questions");
-        if (count == 0) return List.of();
-        List<Question> candidates = new ArrayList<>(pool);
-        java.util.Collections.shuffle(candidates, random);
-        Question first = source == questions ? random() : source.get(random.nextInt(source.size()));
-        if (candidates.remove(first)) candidates.add(0, first);
-        return List.copyOf(candidates.subList(0, count));
-    }
+    public List<Question> selectKeys(int count) { return distinct(Category.KEY, count); }
+    public List<Question> selectClues(int count) { return distinct(Category.CLUE, count); }
+    public List<Question> distinctFinal(int count) { return selectFinals(count); }
+
+    public List<Question> selectFinals(int count) { return distinct(Category.FINAL, count); }
+
+    /** Call before assigning a new round. Existing assignment lists belong to callers. */
+    public synchronized void resetRound() { assigned.clear(); }
 }

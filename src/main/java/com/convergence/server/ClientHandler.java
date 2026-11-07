@@ -19,6 +19,7 @@ import java.net.Socket;
 public class ClientHandler implements Runnable {
     private final Socket socket;
     private final GameServer server;
+    private final ChatRelay chatRelay;
     private volatile PrintWriter out;
     private volatile int playerId = -1;
     private volatile int team = -1;
@@ -28,9 +29,11 @@ public class ClientHandler implements Runnable {
     public ClientHandler(Socket socket, GameServer server) {
         this.socket = socket;
         this.server = server;
+        this.chatRelay = new ChatRelay(server);
     }
 
     public int getTeam() { return team; }
+    public boolean isJoined() { return joined; }
 
     @Override
     public void run() {
@@ -73,10 +76,11 @@ public class ClientHandler implements Runnable {
                 joined = true;
                 server.refreshVisibility();
                 refreshCheckpoint();
+                server.playerJoined();
                 break;
             }
             case Protocol.MOVE: {
-                if (playerId > 0 && state.move(playerId, rest)) {
+                if (!server.getTimer().isFinished() && playerId > 0 && state.move(playerId, rest)) {
                     send(Protocol.INTERACTION + " - CANCELLED Movement cancelled any pending question.");
                     Player p = state.getPlayer(playerId);
                     send(Protocol.VIEW + " " + p.row + " " + p.col + " " + state.viewFor(playerId));
@@ -84,7 +88,6 @@ public class ClientHandler implements Runnable {
                         // Trap: ONLY this player goes back to the choice block, the shared timer loses 1 minute
                         state.sendPlayerBackToChoice(playerId);
                         server.getTimer().subtract(GameConfig.TRAP_TIME_PENALTY_SECONDS);
-                        server.broadcast(Protocol.TIME + " " + server.getTimer().getSecondsLeft());
                         server.sendToTeam(team, Protocol.TRAP + " " + p.id);
                         send(Protocol.VIEW + " " + p.row + " " + p.col + " " + state.viewFor(playerId));
                     }
@@ -94,16 +97,15 @@ public class ClientHandler implements Runnable {
                 break;
             }
             case Protocol.CHAT: {
-                Player p = state.getPlayer(playerId);
-                if (p != null && !rest.isEmpty()) {
-                    server.broadcast(Protocol.CHAT + " " + p.name + " : " + rest);
-                }
+                chatRelay.forward(playerId, rest);
                 break;
             }
             case Protocol.INTERACT:
+                if (server.getTimer().isFinished()) return;
                 interaction(state.interact(playerId));
                 break;
             case Protocol.ANSWER: {
+                if (server.getTimer().isFinished()) return;
                 String[] answer = rest.split(" ", 2);
                 interaction(state.answer(playerId, answer[0], answer.length > 1 ? answer[1] : ""));
                 break;

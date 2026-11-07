@@ -316,12 +316,18 @@ public class GameWindow extends JFrame {
                 SwingUtilities.invokeLater(() -> chatPanel.addMessage(text));
                 break;
             }
+            case Protocol.LOSE:
+                SwingUtilities.invokeLater(() -> {
+                    closeQuestion();
+                    notifications.addMessage("[game] Time is up. Both players lose.");
+                });
+                break;
             case Protocol.FULL:
                 SwingUtilities.invokeLater(() -> notifications.addMessage("Game is full (2 players)."));
                 break;
             default:
 
-                // Loss and round reset messages await lifecycle integration.
+                // Round reset messages await lifecycle integration.
 
                 break;
         }

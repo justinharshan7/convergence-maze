@@ -9,6 +9,24 @@ import static org.junit.Assert.*;
 public class FinalPuzzleTest {
     private final Maze maze = Maze.load();
 
+    @Test public void approvedMultiwordAnswerWorksThroughGameState() throws Exception {
+        QuestionBank bank = new QuestionBank() {
+            @Override public List<Question> distinctFinal(int count) {
+                var all = questions(Category.FINAL);
+                var phrase = all.stream().filter(q -> q.answer.equals("deck of cards")).findFirst().orElseThrow();
+                return List.of(phrase, all.get(0), all.get(1));
+            }
+        };
+        bank.load();
+        GameState state = new GameState(bank);
+        Player a = state.addPlayer("A"), b = state.addPlayer("B");
+        completeRoute(state, a, 0); completeRoute(state, b, 0);
+        centre(a, b);
+        var first = state.interact(a.id).finale();
+        assertEquals(11, first.letters());
+        assertEquals("FINAL_ADVANCED", state.answer(b.id, first.token(), "  DECK OF CARDS  ").status());
+    }
+
     public static String solution(String prompt) throws Exception {
         try (var reader = new java.io.BufferedReader(new java.io.InputStreamReader(
                 FinalPuzzleTest.class.getResourceAsStream("/questions.txt")))) {
@@ -86,10 +104,10 @@ public class FinalPuzzleTest {
             assertEquals(3, snapshot.total());
             assertTrue(prompts.add(snapshot.prompt()));
             String correct = solution(snapshot.prompt());
-            assertEquals(correct.length(), snapshot.letters());
+            assertEquals(correct.replace(" ", "").length(), snapshot.letters());
             assertEquals("STALE", state.answer(a.id, "forged:" + snapshot.questionId(), correct).status());
             assertEquals("STALE", state.answer(a.id, snapshot.sessionId() + ":q999", correct).status());
-            assertEquals("INVALID", state.answer(a.id, snapshot.token(), "two words").status());
+            assertEquals("INVALID", state.answer(a.id, snapshot.token(), "two2 words").status());
             for (int retry = 0; retry < 10; retry++) {
                 assertEquals("RETRY", state.answer(a.id, snapshot.token(), "wrong").status());
                 assertEquals(snapshot, state.finalSnapshot());
@@ -166,19 +184,19 @@ public class FinalPuzzleTest {
         } finally { pool.shutdownNow(); }
     }
 
-    @Test public void finalCategoryIsSeparateAndRequiresSingleWordAlphabeticAnswers() throws Exception {
+    @Test public void finalCategoryIsSeparateAndAcceptsAlphabeticWords() throws Exception {
         QuestionBank bank = new QuestionBank(); bank.load();
         var ordinary = bank.distinct(24);
         var finale = bank.distinctFinal(3);
         assertEquals(3, finale.stream().map(q -> q.text).distinct().count());
         for (var q : finale) {
-            assertTrue(q.answer.matches("[a-z]+"));
+            assertTrue(q.answer.matches("[a-z]+( [a-z]+)*"));
             assertFalse(ordinary.stream().anyMatch(other -> other.text.equals(q.text)));
         }
         try {
-            new FinalPuzzle(List.of(new QuestionBank.Question("Invalid", "two words"),
+            new FinalPuzzle(List.of(new QuestionBank.Question("Invalid", "two words!"),
                     finale.get(0), finale.get(1)));
-            fail("Final answers must be single words");
+            fail("Final answers must be alphabetic words");
         } catch (IllegalArgumentException expected) {
             assertTrue(expected.getMessage().contains("alphabetic"));
         }

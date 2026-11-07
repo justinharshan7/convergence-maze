@@ -21,9 +21,16 @@ public class GameServer {
     private final List<ClientHandler> clients = new CopyOnWriteArrayList<>();
     private final GameState state;
     private final boolean devShortcuts;
-    private final GameTimer timer = new GameTimer();
+    private final GameTimer timer = new GameTimer(
+            seconds -> broadcast(Protocol.TIME + " " + seconds),
+            () -> broadcast(Protocol.LOSE));
     private int publishedFinalProgress = -1;
     private boolean publishedVictory;
+
+    /** Start once both connections have completed JOIN. */
+    public void playerJoined() {
+        if (clients.stream().filter(ClientHandler::isJoined).count() == 2) timer.start();
+    }
 
     public GameServer() { this(Protocol.PORT); }
 
@@ -58,6 +65,8 @@ public class GameServer {
                 clients.add(handler);
                 new Thread(handler).start();
             }
+        } finally {
+            timer.close();
         }
     }
 
@@ -68,18 +77,22 @@ public class GameServer {
 
     // Serialise final frames and discard delayed snapshots that would regress shared progress.
 
-    public synchronized void publishFinal(FinalPuzzle.Snapshot snapshot) {
-        if (snapshot.completed() < publishedFinalProgress || publishedVictory) return;
-        publishedFinalProgress = snapshot.completed();
-        sendFinal(Protocol.FINAL_PROGRESS + " " + snapshot.sessionId() + " "
-                + snapshot.completed() + " " + snapshot.total());
-        if (snapshot.won()) {
-            publishedVictory = true;
-            sendFinal(Protocol.WIN + " " + snapshot.sessionId() + " " + FinalPuzzle.VICTORY_MESSAGE);
-        } else {
-            sendFinal(Protocol.FINAL_PUZZLE + " " + snapshot.sessionId() + " "
-                    + snapshot.questionId() + " " + snapshot.completed() + " " + snapshot.total()
-                    + " " + snapshot.letters() + " " + snapshot.prompt());
+    public void publishFinal(FinalPuzzle.Snapshot snapshot) {
+        synchronized (timer) {
+            if (timer.isFinished()) return;
+            if (snapshot.completed() < publishedFinalProgress || publishedVictory) return;
+            publishedFinalProgress = snapshot.completed();
+            sendFinal(Protocol.FINAL_PROGRESS + " " + snapshot.sessionId() + " "
+                    + snapshot.completed() + " " + snapshot.total());
+            if (snapshot.won()) {
+                timer.stop();
+                publishedVictory = true;
+                sendFinal(Protocol.WIN + " " + snapshot.sessionId() + " " + FinalPuzzle.VICTORY_MESSAGE);
+            } else {
+                sendFinal(Protocol.FINAL_PUZZLE + " " + snapshot.sessionId() + " "
+                        + snapshot.questionId() + " " + snapshot.completed() + " " + snapshot.total()
+                        + " " + snapshot.letters() + " " + snapshot.prompt());
+            }
         }
     }
 
