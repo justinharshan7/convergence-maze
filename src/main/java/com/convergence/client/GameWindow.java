@@ -30,13 +30,13 @@ public class GameWindow extends JFrame {
     private final NotificationPanel notifications = new NotificationPanel();
     private final String playerName;
     private volatile int myId = -1;
-    private final JPanel questionPanel = new JPanel(new BorderLayout());
-    private final JTextArea prompt = new JTextArea(3, 30);
-    private final JTextField answer = new JTextField();
-    private final JLabel questionStatus = new JLabel();
+    private final QuestionPanel questionPanel = new QuestionPanel();
+    private final JTextArea prompt = questionPanel.prompt;
+    private final JTextField answer = questionPanel.answer;
+    private final JLabel questionStatus = questionPanel.status;
     private String questionId;
-    private final JButton submit = new JButton("Answer");
-    private final JButton cancel = new JButton("Cancel");
+    private final JButton submit = questionPanel.submit;
+    private final JButton cancel = questionPanel.cancel;
     private String finalSession;
     private int finalProgress = -1;
     private boolean won;
@@ -52,26 +52,18 @@ public class GameWindow extends JFrame {
 
         setLayout(new BorderLayout());
         JPanel header = new JPanel(new BorderLayout(12, 0));
+        GameTheme.surface(header);
+        GameTheme.label(timeLabel, true);
         header.setBorder(BorderFactory.createEmptyBorder(3, 6, 3, 6));
         header.add(timeLabel, BorderLayout.WEST);
         header.add(checkpointPanel, BorderLayout.CENTER);
         add(header, BorderLayout.NORTH);
         JPanel playArea = new JPanel(new BorderLayout());
+        GameTheme.surface(playArea);
         playArea.add(mazePanel, BorderLayout.CENTER);
         add(playArea, BorderLayout.CENTER);
         JSplitPane sidebar = createSidebar(notifications, chatPanel);
         add(sidebar, BorderLayout.EAST);
-        prompt.setEditable(false);
-        prompt.setLineWrap(true);
-        prompt.setWrapStyleWord(true);
-        questionPanel.add(prompt, BorderLayout.NORTH);
-        JPanel controls = new JPanel(new BorderLayout());
-        controls.add(answer, BorderLayout.CENTER);
-        JPanel buttons = new JPanel();
-        buttons.add(submit); buttons.add(cancel);
-        controls.add(buttons, BorderLayout.EAST);
-        questionPanel.add(controls, BorderLayout.CENTER);
-        questionPanel.add(questionStatus, BorderLayout.SOUTH);
         playArea.add(questionPanel, BorderLayout.SOUTH);
         questionPanel.setVisible(false);
         Runnable submitAnswer = () -> {
@@ -144,6 +136,7 @@ public class GameWindow extends JFrame {
         sidebar.setContinuousLayout(true);
         sidebar.setDividerSize(6);
         sidebar.setBorder(BorderFactory.createEmptyBorder());
+        GameTheme.divider(sidebar);
         sidebar.setPreferredSize(new Dimension(220, 200));
         return sidebar;
     }

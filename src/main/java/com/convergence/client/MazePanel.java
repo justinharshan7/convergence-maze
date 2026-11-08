@@ -11,6 +11,7 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Insets;
 import java.awt.RenderingHints;
+import java.awt.geom.Rectangle2D;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -26,7 +27,8 @@ public class MazePanel extends JPanel {
 
     private final char[][] view = new char[SIZE][SIZE];
     private int myRow, myCol;
-    private Color teamColor = Color.BLUE;
+    private int myTeam;
+    private boolean hasView;
     private final Map<Integer, int[]> mates = new ConcurrentHashMap<>();
     private final JarIndicator jar = new JarIndicator();
 
@@ -48,7 +50,7 @@ public class MazePanel extends JPanel {
     }
 
     public void setTeam(int team) {
-        teamColor = team == 0 ? new Color(40, 110, 230) : new Color(220, 60, 60);
+        myTeam = team;
         repaint();
     }
 
@@ -56,6 +58,7 @@ public class MazePanel extends JPanel {
     public void setView(int row, int col, String data) {
         myRow = row;
         myCol = col;
+        hasView = true;
         String[] rows = data.split("/");
         for (int r = 0; r < SIZE; r++) {
             for (int c = 0; c < SIZE; c++) {
@@ -121,6 +124,11 @@ public class MazePanel extends JPanel {
         int side = Math.min(width, height);
         if (side <= 0) return;
 
+        Rectangle2D square = new Rectangle2D.Double(insets.left + (width - side) / 2.0,
+                insets.top + (height - side) / 2.0, side, side);
+        MasonryBackgroundPainter.paint((Graphics2D) g, getWidth(), getHeight(), square);
+        int frameEdges = ViewportFrameShadow.visibleEdges(getWidth(), getHeight(), square);
+
         // Keep drawing in tile coordinates so labels and markers scale together.
         Graphics2D grid = (Graphics2D) g.create();
         try {
@@ -130,7 +138,7 @@ public class MazePanel extends JPanel {
             grid.scale(scale, scale);
             grid.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
                     RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-            paintGrid(grid);
+            paintGrid(grid, frameEdges);
         } finally {
             grid.dispose();
         }
@@ -142,37 +150,82 @@ public class MazePanel extends JPanel {
                 row * TILE + (TILE - metrics.getHeight()) / 2 + metrics.getAscent());
     }
 
-    private void paintGrid(Graphics2D g) {
+    private String labelFor(char tile) {
+        char kind = TileType.kind(tile);
+        int number = TileType.number(tile);
+        if (number > 0) {
+            String prefix = kind == TileType.KEY ? "K" : kind == TileType.GATE ? "G" : "C";
+            return prefix + number;
+        }
+        return kind == TileType.TRAP || kind == TileType.CHOICE || kind == TileType.FINAL_PUZZLE
+                ? String.valueOf(kind) : null;
+    }
+
+    private boolean playerOnTile(int row, int col) {
+        if (!hasView || TileType.kind(view[row][col]) == TileType.WALL) return false;
+        if (row == RADIUS && col == RADIUS) return true;
+        return mates.values().stream().anyMatch(position -> position[0] == myRow + row - RADIUS
+                && position[1] == myCol + col - RADIUS);
+    }
+
+    // Occupied object labels move to a small top badge rather than hiding behind the sprite.
+
+    private void paintOccupiedLabel(Graphics2D graphics, String label, int row, int col) {
+        FontMetrics metrics = graphics.getFontMetrics();
+        int x = col * TILE + 3, y = row * TILE + 2;
+        graphics.setColor(new Color(248, 232, 197, 240));
+        graphics.fillRoundRect(x, y, metrics.stringWidth(label) + 6, metrics.getHeight() + 2, 4, 4);
+        graphics.setColor(Color.BLACK);
+        graphics.drawString(label, x + 3, y + 1 + metrics.getAscent());
+    }
+
+    private void paintGrid(Graphics2D g, int frameEdges) {
         for (int r = 0; r < SIZE; r++) {
             for (int c = 0; c < SIZE; c++) {
-                g.setColor(colorOf(view[r][c]));
-                g.fillRect(c * TILE, r * TILE, TILE, TILE);
-                char kind = TileType.kind(view[r][c]);
-                int number = TileType.number(view[r][c]);
-                if (number > 0) {
-                    g.setColor(Color.BLACK);
-                    String prefix = kind == TileType.KEY ? "K" : kind == TileType.GATE ? "G" : "C";
-                    drawLabel(g, prefix + number, r, c);
-                } else if (kind == TileType.TRAP || kind == TileType.CHOICE || kind == TileType.FINAL_PUZZLE) {
-                    g.setColor(kind == TileType.FINAL_PUZZLE ? Color.WHITE : Color.BLACK);
-                    drawLabel(g, String.valueOf(kind), r, c);
+                boolean environment = EnvironmentTileRenderer.paint(g, view, r, c,
+                        myRow + r - RADIUS, myCol + c - RADIUS, TILE);
+                if (!environment) {
+                    g.setColor(colorOf(view[r][c]));
+                    g.fillRect(c * TILE, r * TILE, TILE, TILE);
                 }
             }
         }
 
+        GrassPathEdgeRenderer.paint(g, view, myRow - RADIUS, myCol - RADIUS, TILE);
+        StoneEdgingRenderer.paint(g, view, myRow - RADIUS, myCol - RADIUS, TILE);
+        ViewportFrameShadow.paint(g, SIZE * TILE, TILE, frameEdges);
+        for (int row = 0; row < SIZE; row++) for (int col = 0; col < SIZE; col++) {
+            String label = labelFor(view[row][col]);
+            if (label != null && !playerOnTile(row, col)) {
+                g.setColor(TileType.kind(view[row][col]) == TileType.FINAL_PUZZLE
+                        ? Color.WHITE : Color.BLACK);
+                drawLabel(g, label, row, col);
+            }
+        }
         paintFinalJar(g);
 
-        // Other player: server sends positions only in the shared centre.
+        // Only server-supplied positions are drawn; the two-player contract identifies the other route.
+
+        boolean sharedTile = false;
         for (int[] m : mates.values()) {
             int dr = m[0] - myRow + RADIUS;
             int dc = m[1] - myCol + RADIUS;
-            if (dr >= 0 && dr < SIZE && dc >= 0 && dc < SIZE) {
-                g.setColor(teamColor.brighter());
-                g.fillOval(dc * TILE + TILE / 5, dr * TILE + TILE / 5, TILE * 3 / 5, TILE * 3 / 5);
+            if (hasView && dr >= 0 && dr < SIZE && dc >= 0 && dc < SIZE
+                    && TileType.kind(view[dr][dc]) != TileType.WALL) {
+                boolean overlap = dr == RADIUS && dc == RADIUS;
+                sharedTile |= overlap;
+                int otherTeam = 1 - myTeam;
+                PlayerSpriteRenderer.paint(g, otherTeam, dc * TILE, dr * TILE, TILE,
+                        overlap ? (otherTeam == 0 ? -1 : 1) : 0);
             }
         }
-        // me, always in the middle
-        g.setColor(teamColor);
-        g.fillOval(RADIUS * TILE + TILE / 5, RADIUS * TILE + TILE / 5, TILE * 3 / 5, TILE * 3 / 5);
+        if (hasView && TileType.kind(view[RADIUS][RADIUS]) != TileType.WALL) {
+            PlayerSpriteRenderer.paint(g, myTeam, RADIUS * TILE, RADIUS * TILE, TILE,
+                    sharedTile ? (myTeam == 0 ? -1 : 1) : 0);
+        }
+        for (int row = 0; row < SIZE; row++) for (int col = 0; col < SIZE; col++) {
+            String label = labelFor(view[row][col]);
+            if (label != null && playerOnTile(row, col)) paintOccupiedLabel(g, label, row, col);
+        }
     }
 }

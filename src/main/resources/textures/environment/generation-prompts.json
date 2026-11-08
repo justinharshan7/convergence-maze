@@ -1,0 +1,26 @@
+{
+  "mode": "Built-in image_gen",
+  "purpose": "Standalone environment materials guided by user-approved concept palettes; boards are not runtime assets.",
+  "prompts": [
+    {
+      "material": "charcoal-stone",
+      "prompt": "Standalone seamless material texture for a top-down hand-painted fantasy maze game: close-up dark charcoal-grey weathered stone surface, fine irregular mineral flecks and subtle tiny pits, restrained warm grey highlights on upper-left facets, dark cool charcoal lower-right shading, gentle tonal variety. Entire square is one continuous rocky material, NO tiles or bricks, NO seams or mortar joints, NO pebbles arranged in a scene, NO grass, NO borders, NO text, NO objects, NO dramatic lighting. Readable understated painted texture to clip into very small decorative edging stones over sand. Colour range charcoal #35383A to muted grey #666862. Opaque full coverage, consistent scale throughout."
+    },
+    {
+      "material": "grass",
+      "prompt": "A single seamless square opaque game environment texture of forest-green grass. Hand-painted fantasy garden/dungeon art matching the approved Convergence Maze palette: base #467A36, fine short blades, subtle mossy/lighter green variation, restrained small leaf shapes. Orthographic directly overhead, evenly lit, low contrast, texture extends edge to edge and tiles in both axes. Intended as one reusable material asset, not a concept board or scene. No text, labels, frames, border, characters, objects, path, masonry or UI. 1024x1024 square. Stylised matte painted illustration rather than photorealism."
+    },
+    {
+      "material": "sand",
+      "prompt": "A single seamless square opaque game texture of warm sandy path ground, Convergence Maze fantasy garden/dungeon palette. Base #CDB98B with softly painted ochre and cream variation, tiny sparse stones and shallow worn grain, gentle even overhead lighting. Orthographic overhead flat surface filling all edges, seamless in both axes, low contrast so black object labels remain readable. One standalone material, not a concept board or scene. No text, letters, border, frame, UI, plants, walls, characters or objects. 1024x1024 square. Hand-painted matte fantasy illustration."
+    },
+    {
+      "material": "brick",
+      "prompt": "A single seamless square opaque game background texture of warm brown staggered bricks, Convergence Maze approved fantasy-dungeon palette. Brick faces base #795344, dark thick mortar #392D29, softly chipped rounded edges, subtle painted stone variation and restrained upper edge shading. Horizontal running-bond rows, 4 bricks across and 8 rows down, neighboring rows offset half a brick. Flat orthographic front elevation, evenly lit, tile seamlessly in both axes, no perspective or strong vignette. Standalone full-bleed material asset only. No text, labels, frame, border, characters, gates, plants or UI. 1024x1024 square. Hand-painted matte illustration."
+    },
+    {
+      "material": "wall",
+      "prompt": "A single seamless square opaque game texture of solid blocked maze walls in the Convergence Maze fantasy-dungeon palette. Large gray-green weathered stone blocks base #596354, dark recessed mortar, restrained moss in cracks, softly chipped edges, gentle highlights. Horizontal staggered stone masonry, 3 blocks across and 4 rows down. Flat orthographic wall surface, no perspective, evenly lit, seamless all edges. Full-bleed standalone material asset, not a concept board, scene or sprite sheet. No text, labels, gold framing, UI, gates, characters, paths or objects. 1024x1024 square. Hand-painted matte illustration, coherent with warm sandy paths and forest-green grass."
+    }
+  ]
+}

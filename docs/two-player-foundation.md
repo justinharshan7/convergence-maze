@@ -1,9 +1,358 @@
 # Two-player foundation hand-off
 
+## First dungeon UI-polish milestone
+
+Baseline: clean feature/harshan-ui-visuals at baf085c, including teammate timer/chat/question
+integration and the published progression/sidebar milestone 5cce466. Harshan owns this
+client-only pass. Server rules, Protocol, GameConfig, question content, JOIN/Ready timing,
+chat validation and WIN/LOSE routing are unchanged by the theme work.
+
+GameTheme owns dark surfaces, warm text, restrained gold edges and focus outlines.
+DungeonButtonUI supplies normal/hover/pressed/disabled painting while retaining Swing
+actions and keyboard bindings. QuestionPanel owns the existing question control layout;
+GameWindow still owns message handling and action callbacks. NotificationPanel, ChatPanel,
+MessageHistory and CheckpointPanel reuse the palette without changing their behaviour.
+Control insets, font sizes, compact header and sidebar dimensions remain intact.
+
+MasonryBackgroundPainter originally painted procedural brick/stone and now uses a separate
+brown-brick PNG in the unused area outside the exact largest-fit centred square. It never
+reads the map, changes collision, covers map tiles or reduces the square to make decoration
+visible. With a square available area there is no exposed decoration. MazePanel retains
+the same scale/translation, 5 x 5 data, markers, labels and jar placement beside visible F.
+
+```mermaid
+flowchart TD
+    A[Inspect integrated baseline and ownership] --> B[Shared theme and reusable controls]
+    B --> C[Paint masonry only outside existing square]
+    C --> D[Apply theme without changing actions or protocol]
+    D --> E[Offscreen rendering and Maven verification]
+    E --> F{Checks pass?}
+    F -->|No| G[Fix theme or rendering]
+    G --> E
+    F -->|Yes| H[Manual IntelliJ checks still required]
+    F -->|Yes| I[Review staged changes; commit and normal feature push]
+```
+
+Implementation:
+
+- [x] Preserve the clean integrated baseline and ownership boundaries.
+- [x] Add reusable theme, button state painting and a separate question component.
+- [x] Add masonry margins without changing the maze square or server visibility.
+- [x] Theme notifications, chat, questions, compact timer and checkpoint feedback.
+- [x] Correct integrated timer, chat, category and multiword-answer descriptions.
+
+Automated verification:
+
+- [x] Pre-polish integrated Maven baseline: 72 tests passed.
+- [x] Final themed Maven verify: 77 tests passed; no failures, errors or skips.
+- [x] git diff --check passed.
+- [x] Five new offscreen tests cover clipping, centred bounds, button states, focus painting,
+      preserved control dimensions, multiword input/actions and compact neutral checkpoint text.
+- [x] Generated and inspected target/ui-theme-preview.png using a temporary headless harness.
+
+The first render-test run expected route A's colour before setting a team; its setup was
+corrected before the passing run. The preview is an offscreen sample, not a live client
+or gameplay session. No live Swing, mouse-hover or keyboard-focus check is claimed.
+
+Manual verification of this new appearance (not covered by earlier user confirmations):
+
+- [ ] Hover, press, disable and keyboard-focus Answer, Cancel and Send; check readability.
+- [ ] Type multiword answers and chat, use Enter/Send/Cancel, then click the maze for movement.
+- [ ] Resize wide/tall/square with question controls shown/hidden; confirm largest centred
+      maze, proportional markers, decorative margins and unchanged 5 x 5 visibility.
+- [ ] Drag the sidebar divider; check wrapping, independent scrolling and older-entry reading.
+- [ ] Check compact timer/checkpoint text, neutral clue feedback, jar, WIN and LOSE displays.
+
+Publication (authorised by the current milestone-save request):
+
+- Publish only the reviewed UI, assets, tests and documentation on feature/harshan-ui-visuals.
+- Run full Maven verify and both working/staged whitespace checks before committing.
+- Exclude rejected animation trials, target output, local IDE settings and private files.
+- Report the actual commit/push results separately; manual visual checks remain unchecked.
+- Do not merge or push main. The user will review the pull request separately.
+
+## Static environment texture follow-up
+
+Both user-approved concept boards remain references, not runtime assets or sprite sheets.
+The palette/material board guides this environment pass; the blue Player A/crimson Player B
+board guides the subsequent static sprites described below. No board is loaded, and no labels
+or framed swatches were cropped into assets. Built-in image_gen produced four original square
+full-surface PNGs;
+they follow the painted palette/material direction, not a pixel-exact board reproduction.
+The exact prompts and generation mode are in
+`src/main/resources/textures/environment/generation-prompts.json`.
+
+| Standalone resource in that directory | Current rendering use |
+|---|---|
+| grass.png | Full coverage of every existing blocked WALL cell, including privacy-mask walls |
+| sand-path.png | Existing PATH and A/B start cells, including server-confirmed floor views |
+| side-bricks.png | Warm brown staggered masonry with dark mortar, clipped outside the maze square |
+| maze-wall.png | Retained unused stone asset; no longer used for active wall rendering |
+| charcoal-stone.png | Decorative edging stones on known grass-to-sand boundaries |
+
+There is no grass protocol type: existing impassable WALL cells now look entirely grassy.
+This replaces the earlier stone faces and narrow grass fringes without changing collisions.
+EnvironmentTileRenderer uses only the received 5 x 5 view and the player's supplied
+coordinates. It never loads Maze or map resources. EnvironmentTextures loads/caches each
+image once; fixed world anchors make samples stable across repaints and camera movement.
+Margin brick sampling has a fixed panel anchor. No per-paint randomness or animation is used.
+Resource replacement belongs in this directory, material mapping in the tile renderer,
+and clipping in MasonryBackgroundPainter. Existing keys/gates/clues/traps/F and their
+readable labels retain their current colour placeholders. Jar rendering is unchanged;
+static player sprites now replace the former circles as described below.
+
+GrassPathEdgeRenderer adds depth in a separate pass after base tiles and before the jar
+and player markers. Only sand-rendered PATH/A/B cells receive the effect; coloured object
+placeholders remain untouched. Known grass walls above/left cast stronger down/right
+shadows, matching upper-left lighting. Charcoal-black shadows default to 32% peak opacity,
+fading smoothly over 5% of a tile from the irregular fringe edge. This keeps the darkest
+contact visible instead of hiding it underneath grass. The fringe still occupies roughly
+2-5%; the path centre remains clear. SHADOW_RGB, SHADOW_OPACITY, SHADOW_WIDTH_RATIO and
+directional LIGHTING factors are grouped in GrassPathEdgeRenderer for easy adjustment.
+
+Each pixel takes the strongest shadow/grass coverage rather than adding overlapping
+edge contributions, preventing doubled dark patches at corners. Known diagonal corners
+are softened only when both adjoining cells are visible sand. Grass-to-grass joins receive
+no edge pass. Unknown cells beyond the server view are never assumed: new effects may
+appear when a later VIEW reveals a neighbour, but already-known edge samples use fixed
+world-coordinate noise and texture anchors. Resizing scales the same tile-space effect.
+No wall meaning, collision, object state, interface or asset is changed by this edge pass.
+
+Implementation:
+
+- [x] Generate and inspect four standalone text-free material assets and retain full prompts.
+- [x] Reuse separate cached textures and rendering helpers, preserving the earlier theme work.
+- [x] Map materials only to existing visual cells; preserve geometry, tile meanings and privacy.
+- [x] Keep object artwork, checkpoint effects and elixir as later milestones; static players follow below.
+
+Automated/offscreen verification:
+
+- [x] Maven verify: 81 tests passed; zero failures, errors or skips.
+- [x] Resource opacity/detail, identical repaints, world-cell stability after camera movement,
+      full grass wall coverage/clipping, object-placeholder/label preservation and square bounds checked.
+- [x] Generated and inspected target/environment-texture-preview.png offscreen.
+- [x] Full-grass wall follow-up: 81 tests passed, including complete cell coverage,
+      independence from neighbouring tiles, clipping and stable grass/sand camera sampling.
+- [x] Generated and inspected target/grass-wall-preview.png offscreen; no live Swing check.
+- [x] Grass/path depth follow-up: Maven verify passed 87 tests with no failures/errors/skips.
+- [x] Six edge-rendering checks cover no seams/unknown neighbours, sand-only coverage,
+      directional lighting, undoubled corners, proportional fringe and camera/repaint stability.
+- [x] Generated and inspected target/grass-path-depth-preview.png offscreen; no live Swing check.
+- [x] Charcoal refinement: focused Maven verify passed 20 rendering/UI tests, including
+      seven edge tests covering visible opacity, smooth proportional fade and corner blending.
+      Full gameplay/socket tests were not rerun for this visual-only refinement.
+- [x] Final git diff --check passed.
+
+Manual verification (not performed):
+
+- [ ] Inspect seams/repetition and material scale while walking and resizing on both routes.
+- [ ] Confirm sandy paths versus impassable grass walls remain obvious, including masked cells.
+- [ ] Check readable object labels, current player markers and the jar beside F.
+- [ ] Walk and resize around straight edges and corners; check subtle down/right shadows,
+      irregular grass overlap, clear path centres and no doubled dark corner patches.
+- [ ] Check view-perimeter edges appear only as neighbouring cells become visible, with
+      stable samples for known edges and no seams between adjacent grass cells.
+- [ ] Recheck sidebar proportions, history scrolling, chat/answer focus and WIN/LOSE displays.
+
+Assets still needed for subsequent steps: transparent directional character frames for
+blue A and crimson B; individual golden keys; steel route-gate states and a gold final gate;
+checkpoint edge overlays; reddish-purple elixir/fill frames. Do not crop these from the
+reference boards or replace the whole concept board with a tile. Gate/collection effects
+must follow authoritative events; checkpoint colour must never disclose clue correctness.
+
+## Frame, seam and static-player follow-up
+
+ViewportFrameShadow is a screen effect, not a map object. It derives exposed edges solely
+from the actual brick margins around the computed square. A charcoal gradient fades inward
+over 4.5% of a tile at at most 10% opacity; frame corners use maximum coverage. Its low
+strength avoids excessive stacking with grass/path contact shadows. No margin means no
+frame shadow. No tile dividers or extra padding are introduced. It paints before labels,
+the jar and players, preserving their readability.
+
+The grass edge pass previously scaled individual tile overlays separately. It now joins
+them in one premultiplied-alpha viewport image, explicitly clearing fully transparent
+RGB values, then scales once. This removes tile-filter clamping seams and hidden-green
+bleed while retaining the same irregular fringe, lighting and known-neighbour policy.
+The fractional-scale test exercises joins at 139.5%; it is not a live screenshot comparison.
+
+Static sprites are separate original transparent PNGs in `sprites/players/`:
+player-a-blue.png (blue hood/navy tunic/gold clasp) and player-b-crimson.png
+(crimson cape/burgundy tunic/hair tuft/silver clasp). Built-in image_gen used the approved
+designs as references, not a sprite sheet. Exact prompts are stored beside the assets in
+generation-prompts.json. The source PNGs are not rewritten. PlayerAssets measures visible
+bounds once and prefilters into a premultiplied cached image for clean small-scale drawing.
+PlayerSpriteRenderer keeps a shared foot baseline and proportional size, with a soft
+ground shadow. If both occupy one tile, blue A is left and crimson B right.
+
+MazePanel draws the local player only after an authoritative VIEW and draws partners only
+from received POS entries inside the visible non-wall cells; HIDE_PLAYERS still clears them.
+With exactly two routes, the partner's team is 1 minus the viewer's WELCOME team. No ID
+parity, hidden position, whole-map loading or protocol extension is used. Occupied key/clue/F
+labels move to a small top badge, while ordinary labels stay centred. This is only static
+front-facing idle artwork; no walking frames, animation or gameplay state is added.
+
+### Decorative stone edging and player contact shadows
+
+StoneEdgingRenderer is a separate cosmetic helper called after GrassPathEdgeRenderer and
+before the frame shadow, labels, jar and sprites. It reads only the supplied visible tiles.
+Small chipped stone shapes are placed on the sand side of known cardinal grass boundaries;
+diagonal rounding requires both neighbouring sand cells to be visible. Shapes merge at corners,
+stay in a narrow edge strip and leave passage centres open. Object placeholders and broad
+grass remain unchanged. Six stones per edge use deterministic world-coordinate variation,
+with occasional grass-textured moss. One joined premultiplied overlay avoids scaling seams.
+
+The helper reuses the existing grass contact-shadow band beneath the edging, without adding
+another ground-shadow layer. EnvironmentTextures caches the new charcoal-stone.png material;
+the original built-in image_gen output was copied into resources and its exact prompt appended
+to textures/environment/generation-prompts.json. This is a standalone stone surface clipped
+into decorative shapes, not a concept-board crop or a change to authoritative wall tiles.
+
+PlayerSpriteRenderer.paintGroundShadow replaces its previous oval with one flattened charcoal
+gradient, darkest near foot contact and fading outward. Position comes from the sprite bounds'
+foot baseline, with a small lower-right lighting offset. Width follows character size, including
+shared-centre slots. It does not alter the PNGs, feet anchors, movement or labels.
+
+- [x] Implement separate visible-edge stones and cached material; preserve the existing shadows.
+- [x] Refine the single player ground shadow without adding animation or movement logic.
+- [x] Run 25 focused rendering tests, all passing with no failures/errors/skips.
+- [x] Run full Maven verify: 102 tests, zero failures/errors/skips; git diff --check passes.
+- [x] Inspect target/stone-edging-shadow-preview.png offscreen, including shared K1 and visible F/jar.
+- [ ] Live-check both routes, corner joins, narrow passages and camera movement.
+- [ ] Check shadow contact for both characters, same-tile separation and object labels while resizing.
+- [ ] Recheck live keyboard/chat/question focus and sidebar behaviour.
+- Publication was not authorised during this follow-up; the current save request authorises
+  reviewed feature-branch publication as described above.
+
+Focused checks cover known/unknown neighbours, unchanged grass/object tiles and path centres,
+diagonal privacy, deterministic repaint/camera placement, varied texture/moss, joined fractional
+scaling, shadow opacity/falloff, feet contact and proportional shared-slot footprints. Existing
+grass edge, sprite, frame and material checks also pass. This is an offscreen preview, not a
+live Swing or two-client gameplay check. No server, map, networking or protocol files changed.
+
+The first full verify attempt stopped before tests because a generated GameThemeTest$FocusButton
+class had an invalid zero magic value. Generated classes/test-classes were preserved under
+target/classes-before-stone-verify and target/test-classes-before-stone-verify; Maven rebuilt
+them from source and the full retry passed. No source workaround or deleted work was needed.
+Existing compiler warnings about source/target 17 versus --release remain unchanged.
+
+Commands used IntelliJ-bundled Maven with the same offline repository argument documented below:
+
+```text
+-o -Dtest=StoneEdgingRendererTest,PlayerGroundShadowTest,GrassPathEdgeRendererTest,PlayerSpriteRendererTest,EnvironmentTextureTest,ViewportFrameShadowTest test
+-o verify
+git diff --check
+```
+
+### Directional-animation inspection: blocked on assets
+
+The animation follow-up inspected the existing renderer and authoritative position messages.
+No animation, timer, gameplay or protocol implementation was added. Approved static PNGs
+remain untouched, and no experimental atlas is referenced by application code.
+
+PlayerAssets currently caches a single image per team; PlayerSpriteRenderer draws its static
+pose and ground shadow. MazePanel.setView updates the camera/local position immediately;
+setTeammate stores only currently permitted POS entries, and clearPlayers handles HIDE_PLAYERS.
+GameWindow dispatches those updates on the Swing event thread. ClientHandler sends VIEW after
+JOIN, successful movement, trap return and progression changes; refreshVisiblePlayers sends
+HIDE_PLAYERS followed by permitted POS messages. GameState.move, sendPlayerBackToChoice and
+restart control ordinary steps, trap relocation and position-only restart respectively.
+
+Current VIEW/POS have coordinates but no movement cause. TRAP identifies the affected player
+only for that route, so coordinate distance alone cannot safely distinguish an adjacent
+teleport from a normal step. The smallest proposed shared-interface change is:
+
+```text
+VIEW <myRow> <myCol> <fiveRows> <STEP|SNAP|HOLD>
+POS <playerId> <row> <col> <STEP|SNAP|HOLD>
+```
+
+STEP means a server-accepted cardinal step; SNAP means initial placement, trap return,
+restart or another relocation; HOLD means a refresh without movement. First appearance must
+always snap. Metadata authorises no movement and exposes no extra map data. Protocol,
+ClientHandler/GameServer, client parsing and socket tests must change together, coordinated
+with the networking owner. No proposed fields have been added to the live protocol.
+
+Two built-in image_gen trials produced blue-character 4-by-4 sheets, but visual review found
+repeated stride silhouettes rather than reliable opposing-leg cycles. Both canvases were
+1254 by 1254 pixels, not exactly divisible into four equal cells. An alpha-bounds audit using
+313-pixel cells measured foot-baseline spreads of 19 pixels and 16 pixels respectively
+(6.1% and 5.1% of a cell). They are rejected samples, not usable animation assets.
+Ignored target/directional-player-a-probe.png and directional-player-a-correction.png retain
+the samples; target/directional-player-probe-prompts.json retains the exact prompts. Generated
+originals also remain in the generator's output directory. Target files are disposable.
+
+Required replacement assets: one transparent atlas per approved blue/crimson character,
+with an exact equal-cell grid and manifest defining frame size, direction order and one
+shared foot anchor. Each direction needs an idle pose plus at least three genuine walking
+poses with complementary leg/arm motion, consistent elevated game perspective and proportions.
+Do not compensate for bad frames by stretching, rotating or bouncing static artwork.
+
+Once valid assets exist, separate cached atlas loading, elapsed-time animation state and
+drawing. Interpolate only explicitly confirmed ordinary steps, retain idle facing, snap
+relocations, clip to the current authorised view, and stop repaint timers when removed/closed.
+HIDE_PLAYERS must remove visibility immediately without unnecessarily restarting an animation
+when a fresh permitted POS in the same update still describes the same visible partner.
+
+- [x] Inspect current static renderer, position updates and networking coordination need.
+- [x] Generate and reject two atlas trials after visual/alpha-bounds review.
+- [x] Run IntelliJ-bundled Maven offline verify: 95 tests, zero failures/errors/skips.
+- [x] Run git diff --check successfully; existing pending application work is preserved.
+- [ ] Obtain consistent walking/idle atlases for both approved character designs.
+- [ ] Coordinate and test explicit movement-cause metadata before animation integration.
+- [ ] Implement and test animation, interpolation, snapping and timer lifecycle.
+- [ ] Live-check four directions, stopping, blocked moves, traps, resizing and focus.
+- Publication was not authorised during this inspection; the current save request authorises
+  the completed static UI milestone, without implementing or publishing animation trials.
+
+Verification command (PowerShell):
+
+```powershell
+& 'C:/Program Files/JetBrains/IntelliJ IDEA 2026.2.2/plugins/maven-plugin/lib/maven3/bin/mvn.cmd' `
+    "-Dmaven.repo.local=$env:USERPROFILE\.m2\repository" -o verify
+git diff --check
+```
+
+These passing regressions exercise the current static renderer and gameplay; they do not
+verify unimplemented animation. No live Swing checks were performed for this inspection.
+
+Verification and remaining manual work:
+
+- [x] Generate and inspect both separate transparent character assets; retain original files/prompts.
+- [x] Add cached loading, foot alignment, ground shadows and shared-tile separation.
+- [x] Add margin-only frame fading and a joined seam-safe grass edge pass.
+- [x] Final Maven verify after sprite prefiltering: 95 tests passed; no failures/errors/skips.
+- [x] git diff --check passed; no server, map or protocol changes in this follow-up.
+- [x] Inspect target/static-player-frame-final-preview.png offscreen, including shared F occupancy.
+
+The initial sprite test's red-colour predicate also counted skin and boots; it was narrowed
+to crimson before the passing runs. Tests cover asset transparency/cache, matching foot
+baselines, visibility/clearing, shared-tile separation, occupied labels, margin-only frame
+fading and fractional-scale seams. No live Swing or two-client check is claimed.
+
+Manual verification (still required):
+
+- [ ] Live-check both clients on private routes and in the centre, including the same F tile.
+- [ ] Check feet/scale, occupied key/clue badges, shadow subtlety, jar and identities while resizing.
+- [ ] Inspect former green lines at fractional window sizes and all frame orientations.
+- [ ] Recheck focus, chat/answer controls, scrolling and WIN/LOSE behaviour.
+
+Next visual milestones (deferred unless explicitly marked complete):
+
+- [ ] Main Menu, Connection/Ready Lobby, Game and Result screens. Navigation, Ready,
+      restart agreement, full reset and recovery require server coordination; no dummy buttons.
+- [ ] Golden keys with collection animation triggered by authoritative KEY_FOUND.
+- [ ] Route gates black-to-silver steel; final gate gold with opening animation.
+- [ ] Combined H/clue checkpoint glowing edges: suggested waiting gold and brief release
+      green, based only on checkpoint release, never answer correctness.
+- [ ] Reddish-purple elixir vessel with animated 0/3-3/3 filling.
+- [x] Static front-facing human sprites; keep game rules separate from renderers.
+- [ ] Directional/walking sprite animation and object artwork.
+
 ## Key, gate and clue integration contract
 
-The current integration supports keys 1-9 and clues 1-3 on both routes with 24 distinct prompts
-assigned once per server GameState through the existing QuestionBank. Answers remain
+The current integration supports keys 1-9 and clues 1-3 on both routes with 24 distinct
+assignments: 18 KEY and six CLUE prompts from their separate categories in QuestionBank.
+The resource has 50 KEY, 20 CLUE and 10 FINAL prompts. Answers remain
 server-side. GameState owns pending interactions, answer eligibility, collection and
 gate checks; ClientHandler only dispatches and routes results. GameConfig is unchanged;
 NetworkClient's compatible disconnect callback is documented in the sidebar section.
@@ -143,11 +492,16 @@ handles it before private-route checks. Final eligibility adds no separate clue-
 check and does not require both players on F; normal traversal requires the checkpoints.
 Ordinary 5 x 5 masking and centre-only player visibility remain unchanged.
 
-The existing QuestionBank loads three `FINAL|prompt|answer` entries from questions.txt.
-They form a dedicated pool, excluded from the 24 ordinary key/clue assignments.
+The existing QuestionBank loads ten `FINAL|prompt|answer` entries from questions.txt.
+They form a dedicated pool, separate from the KEY and CLUE pools and their 24 assignments.
 GameState selects three distinct prompts once; FinalPuzzle stores them and owns shared progress.
-Final answers use single ASCII alphabetic words, trimmed and case-insensitive comparison.
+Final answers accept one or more ASCII alphabetic words with single internal spaces,
+trimmed and case-insensitive comparison. Internal spaces remain significant.
 Only prompts and answer letter counts are sent; stored answers remain server-side.
+Letter counts exclude spaces. The current client displays a flat sequence of blanks;
+it cannot infer word boundaries such as 4/2/5 for "deck of cards" from a total of 11.
+Accurate grouped blanks require a separately coordinated mask or word-length protocol
+extension; this cosmetic pass does not change the shared message format.
 
 Exact line protocol (client and server must be rebuilt together):
 
@@ -168,7 +522,7 @@ WIN <sessionId> Congratulations! The gate to a world of wonders is open. Your ad
   one WIN per client. No fourth question is sent.
 - Feedback goes to the submitter: FINAL_OPEN, FINAL_ADVANCED, FINAL_WON, RETRY,
   INVALID, STALE, NOT_READY or FINISHED. RETRY keeps the same question without delay
-  or a time penalty. INVALID rejects nonalphabetic/multiple-word input without advancement.
+  or a time penalty. INVALID rejects nonalphabetic input or malformed spacing without advancement.
 - Eligibility is rechecked on submissions. A disconnected or out-of-centre player makes
   submissions NOT_READY, retaining assignments/progress. This is not global disconnect pause.
 - CANCEL closes only the local panel and preserves progress. Either player can reopen
@@ -185,10 +539,15 @@ progress and preserves typed text when the same question is reopened remotely.
 
 Narrow integration hooks: GameState.finalEligible(), finalSnapshot(), isWon() and
 outcome() (ACTIVE/WON). This outcome is deliberately not a replacement for lobby/round
-phases. Future timer integration must keep normal active-play countdown running during
-final questions and react to terminal outcome. Future recovery must restore the session,
+phases. The integrated timer counts down during final questions and stops on shared
+victory. At zero, LOSE is broadcast, ClientHandler blocks movement/interactions/answers,
+and GameWindow closes the question panel and posts a notification; chat remains usable.
+Full loss/lobby/reset state is not implemented. Future recovery must restore the session,
 current question and jar progress alongside keys, gates, clues, hints and pending state.
-No countdown, lobby or recovery system is added here.
+GameServer currently starts the timer after two completed JOINs. The confirmed target
+is two Ready players, requiring networking/features coordination. This theme does not
+change that known integration gap. Lobby/Ready, restart agreement, coordinated disconnect
+pause, token recovery and full reset remain server-owned integration work.
 
 Position-only restart retains final assignments/progress and victory. A future full
 round reset must recreate final assignments/session, clear progress/outcome and reset
@@ -202,7 +561,8 @@ available, the decoration is omitted; the question panel still shows numeric pro
 The timer and checkpoint feedback share one compact header row, with no jar reservation.
 Question controls sit below the maze beside chat. MazePanel scales and centres the largest
 square in the remaining width/height; markers, labels and jar scale together. Blank side
-backgrounds remain available for future brick artwork, with no textures added here.
+backgrounds now receive brown-brick imagery; existing floors and walls receive separate static
+environment textures. Objects remain placeholders; static character sprites replace player circles.
 Detailed jar-fill and gate-opening animations are deferred
 to the visuals milestone. No other world or new map is built.
 
@@ -231,6 +591,10 @@ GameWindow routes by protocol type, never by displayed words:
 
 Existing movement-generated CANCELLED feedback remains suppressed to avoid flooding.
 Each history entry is appended once to its destination; there is no local chat echo.
+The integrated ChatRelay rejects unjoined/blank messages, sanitises line breaks and caps
+message text at 200 Unicode code points without splitting surrogate pairs. It keeps
+authoritative sender identity and broadcasts to both players including the sender.
+The current input has no counter; the server truncates overlong text silently.
 Interaction feedback still updates the question controls where appropriate. Numbered
 hints remain in notification history, and neutral clue feedback is unchanged.
 
@@ -339,7 +703,7 @@ progress, clue consumption, accepted hints and assignments. Full reset/new assig
 remain future work; consumption lasts for the current GameState.
 Rebuild server and clients together. No live Swing verification is implied by tests.
 
-## Extension flow and verification checklist
+## Historical progression extension flow and verification checklist
 
 ```mermaid
 flowchart TD
@@ -439,14 +803,14 @@ Deferred visual work:
 - [ ] Reddish-purple elixir vessel artwork/style near the final puzzle/gate.
 - [ ] Detailed animated jar filling (visuals milestone).
 - [ ] Gate-opening victory animation (visuals milestone).
-- [ ] Brick artwork for the blank side backgrounds; preserve the authorised maze view.
-- [ ] Gaming-style messaging, answer controls and panels.
+- [x] Standalone environment textures for blank margins, paths and walls; object art remains future work.
+- [x] Reusable gaming-style panel/control theme (first pass); further visual polish remains deferred.
 - [ ] PNG artwork and visual polish; no additional world is part of this milestone.
 
-Publication (authorised for this reviewed milestone):
+Historical progression publication (5cce466, subsequently merged into main):
 
 - [x] User authorised verification, review, commit and normal feature-branch push.
-- [ ] Pull-request review and manual merge by the user.
+- [x] Published milestone included in merged main at baf085c (verified Git ancestry).
 
 Publish only feature/harshan-two-player-map, without force. The requested commit message
 is `Add cooperative checkpoints, shared finale and split game sidebar`. Actual commit,
@@ -518,14 +882,16 @@ Swing, mouse-divider, keyboard-focus or end-to-end client routing checks were pe
 Future changes remain separated: layout/coordinates in maps and Maze/MapObject;
 eligibility and rewards in GameState; question content/checking in QuestionBank and
 questions.txt; delivery in ClientHandler/Protocol; controls in GameWindow; PNG rendering
-in MazePanel with image resources. No artwork is added by this extension.
+in MazePanel with image resources. The original progression extension added no artwork;
+the later UI passes add separate static environment textures; object artwork remains deferred.
 
 ## Original foundation notes
 
 The original foundation replaced the four-player prototype with two players. Its
 key-reward milestone is now extended to all nine keys and three gates on both routes.
-Lobby/Ready, countdown, loss handling, full round reset and session
-recovery remain unfinished. The original notes below describe map and wire foundations;
+Countdown and basic timeout loss are now integrated. Ready/lobby, restart agreement,
+full round reset and session recovery remain unfinished. The original notes below
+describe map and wire foundations;
 the current integration contract and checklist above describe the working progression.
 
 ## Fixed map
@@ -580,7 +946,7 @@ one another's positions. Views always mask the other private route even from the
    Do not duplicate game-rule checks in the UI or `ClientHandler`.
 2. Integrate retained hints, detected presence and pending questions into networking's
    coordinated pause, token recovery and synchronisation lifecycle described above.
-3. Add Ready/round state and countdown, then full reset and
+3. Coordinate Ready/round state with the existing JOIN-started countdown, then full reset and
    heartbeat + 30-second recovery. Do not claim those are implemented by this foundation.
 
 The old two-player-on-each-team logic is removed. Client disconnects still leave a
