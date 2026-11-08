@@ -1,0 +1,29 @@
+package com.convergence.client;
+
+import com.convergence.game.TileType;
+import java.awt.Graphics2D;
+import java.awt.Rectangle;
+import java.awt.geom.Rectangle2D;
+
+/** OWNER: Harshan. Paint only environment types already present in the authorised view. */
+final class EnvironmentTileRenderer {
+    private EnvironmentTileRenderer() {}
+
+    static boolean paint(Graphics2D graphics, char[][] view, int row, int col,
+                         int worldRow, int worldCol, int size) {
+        char kind = TileType.kind(view[row][col]);
+        boolean wall = kind == TileType.WALL;
+        if (!wall && kind != TileType.PATH
+                && kind != TileType.START_A && kind != TileType.START_B) return false;
+        int x = col * size, y = row * size;
+        Rectangle area = new Rectangle(x, y, size, size);
+        Rectangle2D anchor = new Rectangle2D.Double(x - worldCol * (double) size,
+                y - worldRow * (double) size, 4 * size, 4 * size);
+
+        // Grass fills blocked cells visually; their authoritative wall meaning is unchanged.
+
+        EnvironmentTextures.paint(graphics, wall ? EnvironmentTextures.Material.GRASS
+                : EnvironmentTextures.Material.SAND, anchor, area);
+        return true;
+    }
+}

@@ -1,0 +1,14 @@
+{
+  "mode": "Built-in image_gen with transparent_background=true",
+  "purpose": "Original static idle assets guided by approved character concepts; no board cropping.",
+  "prompts": [
+    {
+      "asset": "player-a-blue",
+      "prompt": "Create ONE standalone transparent PNG game character asset, not a concept board or sprite sheet. Approved Convergence Maze character design: Player A is a friendly chibi adventurer wearing a blue hooded cape, navy tunic with warm cream/gold trim, small round GOLD clasp at the neck, dark brown hair visible around the face, leather belt and brown boots. Rounded friendly silhouette. Full body, front-facing standing idle pose, both feet level, very slightly overhead game view. Match a cohesive hand-painted fantasy illustration style, readable at 60 pixels tall. Large simple dark eyes, compact proportions, head approximately one third of body height, restrained thin cream rim. Centre the character with padding around every edge. Truly transparent background; no ground, NO baked shadow, no floor, no props, no weapons, no writing, no labels, no border, no watermark. Single character only. Use this same standing scale/proportion for its crimson companion."
+    },
+    {
+      "asset": "player-b-crimson",
+      "prompt": "Create ONE standalone transparent PNG game character asset, not a concept board or sprite sheet. Approved Convergence Maze character design: Player B is a friendly chibi adventurer with a CRIMSON short cape/scarf, burgundy tunic with warm cream trim, small SILVER clasp at the neck, tousled dark brown hair with a distinct upward tuft, leather belt and brown boots. Slightly more angular silhouette than a blue-hooded companion, hood absent. Full body, front-facing standing idle pose, both feet level, very slightly overhead game view. Cohesive hand-painted fantasy illustration readable at 60 pixels tall. Large simple dark eyes, compact proportions, head approximately one third of body height, restrained thin cream rim. Centre the character with padding around every edge. Truly transparent background; no ground, NO baked shadow, no floor, no props, no weapons, no writing, no labels, no border, no watermark. Single character only. Match the overall scale/proportion of the blue-hooded Player A design."
+    }
+  ]
+}

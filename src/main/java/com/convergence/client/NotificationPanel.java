@@ -1,6 +1,5 @@
 package com.convergence.client;
 
-import javax.swing.BorderFactory;
 import javax.swing.JPanel;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
@@ -11,7 +10,7 @@ public class NotificationPanel extends JPanel {
 
     public NotificationPanel() {
         super(new BorderLayout());
-        setBorder(BorderFactory.createTitledBorder("Notifications"));
+        GameTheme.section(this, "Notifications");
         add(history, BorderLayout.CENTER);
         setMinimumSize(new Dimension(0, 80));
     }

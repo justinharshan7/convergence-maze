@@ -3,7 +3,6 @@ package com.convergence.client;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
 import javax.swing.JButton;
-import javax.swing.BorderFactory;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.util.function.Consumer;
@@ -15,10 +14,13 @@ public class ChatPanel extends JPanel {
 
     public ChatPanel(Consumer<String> onSend, Runnable onDone) {
         super(new BorderLayout());
-        setBorder(BorderFactory.createTitledBorder("Team Chat"));
+        GameTheme.section(this, "Team Chat");
         add(history, BorderLayout.CENTER);
         JPanel controls = new JPanel(new BorderLayout(4, 0));
         JButton send = new JButton("Send");
+        GameTheme.surface(controls);
+        GameTheme.input(input);
+        GameTheme.button(send);
         controls.add(input, BorderLayout.CENTER);
         controls.add(send, BorderLayout.EAST);
         add(controls, BorderLayout.SOUTH);

@@ -11,6 +11,8 @@ public class CheckpointPanel extends JPanel {
 
     public CheckpointPanel() {
         super(new BorderLayout());
+        GameTheme.surface(this);
+        GameTheme.label(status, true);
         add(status, BorderLayout.CENTER);
         setMinimumSize(new Dimension(0, 0));
         setVisible(false);

@@ -5,7 +5,7 @@ The agreed game now has **two players**, one on each route; both win or lose tog
 Java 17+, Maven, Swing, TCP port 5000. No application runtime libraries are required;
 JUnit is used only for development tests.
 
-## Current milestone: cooperative clue checkpoints and shared finale
+## Current milestone: dungeon theme, stone edging and static player artwork
 
 Implemented:
 
@@ -34,11 +34,19 @@ Implemented:
   vertical divider, initially about one-third/two-thirds. Both histories wrap and scroll
   independently. New entries follow only when you are at the bottom. Team Chat has its
   own input and Send button; hints and game/connection notices stay in Notifications.
+- Warm brown brick imagery decorates only the unused area outside the largest-fit maze
+  square. Sand textures cover existing floor/start cells; the existing forest-green grass
+  texture fills every blocked wall cell completely. Grass-looking walls remain impassable.
+  There is no new grass tile type or walkable terrain. Dark surfaces, restrained gold
+  borders, readable text and explicit button/focus
+  states theme the sidebar, question controls, timer and checkpoint line. No map tiles,
+  server rules or protocols are changed by this cosmetic pass.
 
 **This is an exploration build, not a complete round.** On both routes, stand on
 keys 1-9 or clues 1-3 and press E for a private question in a nonmodal answer panel.
-All 18 keys and six clues draw 24 distinct questions together, assigned for the
-lifetime of the server's game state.
+QuestionBank now loads categorized pools of 50 KEY, 20 CLUE and 10 FINAL prompts.
+It assigns 18 key and six clue questions from their own categories without replacement,
+plus three final questions, stable for the lifetime of the server's game state.
 Wrong key answers allow unlimited retries without a time penalty. Each route's keys
 {1,2,3}, {4,5,6} and {7,8,9} open only its gates 1, 2 and 3 respectively.
 Cancel or move away to end an interaction; press E to reopen the same object's question.
@@ -51,17 +59,25 @@ valid clue outcome counts. Release uses retained server facts, without requiring
 partner at the matching checkpoint or a delivery acknowledgement.
 Once both connected players finish all their gates and enter the shared centre,
 either can stand on F and press E. The same final session opens for both, with one
-blank per answer letter and jar progress from 0/3 to 3/3. Final answers are single
-alphabetic words, trimmed and case-insensitive. Wrong answers retry freely without
+blank per answer letter and jar progress from 0/3 to 3/3. Final answers may contain
+multiple alphabetic words, trimmed and case-insensitive, with single internal spaces.
+The protocol supplies only total letters excluding spaces, so blanks do not reveal word
+boundaries. Accurate word grouping needs a separately coordinated protocol extension.
+Wrong answers retry freely without
 deducting time. Closing the panel does not reset progress; reopening restores it.
 At 3/3, both see: "Congratulations! The gate to a world of wonders is open. Your adventure begins!"
 Movement and further answers stop; chat stays open. Detailed jar-fill and gate-opening
 animations are deferred to the visuals milestone. No additional world is implemented.
-Planned UI polish also includes a reddish-purple elixir vessel, brick side backgrounds,
-and gaming-style messaging, answer controls and panels. These visuals are not implemented.
+The first pass adds textured environments and reusable gaming-style controls; vessel artwork,
+object sprites and animations remain future visual milestones listed below.
 
-The timer shows 20:00 and responds to traps but does not count down. Lobby/Ready,
-loss handling, full round reset and heartbeat/reconnection remain unfinished. Disconnected
+The shared timer starts at 20:00 after both clients complete JOIN and counts down every
+second. Traps still deduct 60 seconds. At zero the server sends LOSE, blocks movement,
+interactions and answers, and the client closes its question panel and displays a loss
+notification; chat remains available. Victory stops the timer. The confirmed target is
+to start after BOTH players are Ready, not merely JOINed; that integration is unfinished.
+Ready/lobby, restart agreement, full round reset and heartbeat/reconnection remain
+server-coordinated work. Disconnected
 players retain their allocated slots. Known-unavailable recipients block clue submission
 without consuming it. Accepted hints stay server-side if delivery races with disconnect,
 but delivery is not guaranteed. Restart the server between exploratory sessions.
@@ -138,12 +154,14 @@ not implemented. Shortcut runs do not replace normal-answer full gameplay testin
 - Clues and choices share matching route/number identities at A (4,3), (16,9), (26,3)
   and B (4,43), (16,37), (26,43), using zero-based row/column coordinates. Former clue
   tiles are floor; all other geometry is preserved. No lives or rescue systems.
-- Not implemented: Ready/lobby and a countdown starting at 20 minutes when both are Ready.
+- Implemented: countdown and basic timeout loss. Not implemented: Ready/lobby integration;
+  the current countdown starts on two JOINs rather than the agreed two Ready states.
 - Implemented: shared-centre visibility remains limited to the 5 x 5 view. Both connected
   players must finish all route gates and currently be in the centre to open or answer
   the three-question finale. Either can answer; correct answers atomically fill one third
   of the shared jar. Stale/duplicate answers cannot skip questions. At 3/3 both win.
-- Not implemented: cooperative loss handling, post-victory lobby/reset and detailed animations.
+- Basic shared timeout loss is implemented. Result navigation, restart agreement,
+  post-victory lobby/full reset and detailed animations remain unfinished.
 - Networking milestone, not implemented: after either disconnect is detected, pause
   gameplay and the shared timer for both players, blocking movement and answers while
   preserving progression, consumed clues, hints and pending questions. Allow 30 seconds
@@ -157,6 +175,65 @@ not implemented. Shortcut runs do not replace normal-answer full gameplay testin
   session, jar progress and victory remain intact. Full reset must clear progression;
   recovery must restore it and resend private checkpoint status and numbered hints.
 
+## Next visual milestones (not implemented)
+
+- Four screens: Main Menu, Connection/Ready Lobby, Game and Result. Ready, restart
+  agreement, full reset and recovery must use authoritative server coordination;
+  there are no placeholder navigation buttons in this cosmetic pass.
+- Golden keys with server-confirmed collection animations.
+- Route gates progressing from black to silver steel; a gold final gate with opening animation.
+- Combined H/clue checkpoint glowing edges: suggested gold while waiting and brief green
+  on release. Release styling must never reveal clue correctness.
+- Reddish-purple elixir vessel with animated 0/3-3/3 filling.
+- Directional/walking animations for the approved blue Player A and crimson Player B designs.
+  Separate static transparent idle sprites are now implemented; the boards are never loaded.
+
+The static environment pass uses five generated standalone PNG resources under
+`src/main/resources/textures/environment/`: grass, sand-path, side-bricks, maze-wall
+and charcoal-stone.
+The built-in imagegen tool generated separate full-surface materials from the approved
+palette, not crops of either reference board. Full prompts are recorded in that directory's
+`generation-prompts.json`. This follows the material direction rather than claiming an
+exact reproduction. Cached images and fixed world anchors prevent repaint/camera flicker.
+Object colours/labels remain placeholders until individual replacement artwork is ready.
+PlayerAssets caches separate transparent blue-hooded A and crimson-caped B PNGs under
+`src/main/resources/sprites/players/`, with full built-in imagegen prompts recorded there.
+PlayerSpriteRenderer aligns feet consistently, adds soft ground shadows and separates
+both identities side-by-side on a shared tile. Only the current VIEW and server POS entries
+produce sprites; HIDE_PLAYERS clears the partner. Occupied object labels use a small badge
+above the artwork. There are no walking animations or visibility/network changes.
+
+Directional animation remains blocked on production-ready assets. Two generated blue-player
+atlas trials repeated stride silhouettes and drifted between foot baselines; neither is loaded
+by the game. Both characters still use the approved static artwork. Before animation is wired,
+coordinate explicit STEP/SNAP/HOLD metadata for VIEW/POS with the networking owner: the current
+coordinate-only messages cannot reliably distinguish an adjacent teleport from a normal step.
+See the foundation hand-off for the proposed contract and asset requirements.
+
+The stone maze-wall PNG is retained as an unused asset; the active wall appearance is grass.
+Grass/path edges now add charcoal-black contact shadows and a narrow irregular fringe over sand.
+The renderer's single tuning block defaults to 32% peak opacity and a smooth fade over
+5% of a tile from the visible fringe edge, keeping the contact darkening out from under grass.
+Upper-left lighting makes shadows cast down/right stronger. The separate edge renderer
+uses only visible neighbours, combines corner shadows without darkening twice, and leaves
+adjacent grass tiles seamless. Object placeholders and player markers remain unobscured.
+The edge pass is now joined into one premultiplied-alpha overlay before resizing, removing
+per-tile filtering seams and transparent-green colour bleed. A separate weak frame shadow
+fades inward only beside actual brick margins. It adds no map walls or internal tile borders,
+does not shrink the square, and is painted below labels, the jar and sprites.
+
+StoneEdgingRenderer adds small charcoal-textured stones only along known grass-to-sand
+boundaries, with occasional moss overlap. Shapes and texture samples are world-anchored;
+rounded corners require visible adjoining paths, and the middle of each passage stays clear.
+The stones reuse the grass edge's existing contact shadow. Their standalone cached material
+is charcoal-stone.png; its built-in imagegen prompt is included with the other textures.
+The player renderer's existing shadow is now a flatter charcoal oval tied to the feet,
+with a soft outward fade and a slight lower-right offset. Static character assets are unchanged.
+
+The theme/environment passes are automatically checked; live focus, hover, resizing and
+two-client checks remain unverified until explicitly confirmed. Earlier user confirmations
+refer to the pre-polish gameplay, maze size and sidebar, not this new appearance.
+
 ## Team starting points
 
 | Owner | Files / next task |
@@ -166,7 +243,8 @@ not implemented. Shortcut runs do not replace normal-answer full gameplay testin
 | Features owner (other teammate) | `GameTimer`, `QuestionBank`, `ChatRelay`, `questions.txt`; question assignment/checking, countdown and reset contracts |
 | Shared | Coordinate `Protocol.java`, `GameConfig.java` and test/dependency changes before parallel work |
 
-Roles remain for Rathishan and Anusikan to choose. No teammate work is assumed complete.
+The merged features branch supplies categorized questions, countdown and validated chat.
+Formal networking/features role selection remains to be recorded; preserve teammate work.
 See [the foundation hand-off](docs/two-player-foundation.md) for map resources,
 protocol changes, test coverage and the next integration sequence.
 
