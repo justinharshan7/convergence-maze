@@ -84,6 +84,11 @@ public class MazePanel extends JPanel {
 
     // Only a server reward starts the effect; E, cancel and wrong answers never call this.
 
+    boolean keyPromptEligible() {
+        return hasView && TileType.kind(view[RADIUS][RADIUS]) == TileType.KEY
+                && !keyEffect.covers(myRow, myCol, System.nanoTime());
+    }
+
     public void keyCollected(int route, int number) {
         if (route != myTeam || !hasView) return;
         if (keyEffect.start(number, myRow, myCol, System.nanoTime()) && isDisplayable()) {

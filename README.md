@@ -316,3 +316,82 @@ recovery remain future integration work, subject to the current teammate baselin
 Planned menu flow: Main Menu -> Host Game or Join Game -> connected lobby with both
 players Ready -> Game -> Result. Host starts one server and connects its own player;
 Join accepts the host address. Main menu/result/restart flows are not implemented here.
+
+
+## Wizard question UI (local implementation; live checks pending)
+
+- A small, gently pulsing key hint uses only the current authoritative centre tile.
+  It hides while a question is open, on key collection, on leaving the key and after
+  WIN/LOSE. It passes mouse clicks through to preserve maze click-to-focus.
+- Pressing E keeps the existing INTERACT flow. Only the received server question
+  reveals the approved large wizard and a parchment question panel on the left.
+  The portrait and scroll are decoded/reduced once; a brief local dust entrance
+  runs on opening, not on every key-tile visit. No modal dialog or gameplay pause.
+- On wide windows the left column uses existing decorative wall space, retaining
+  maze bounds. Smaller windows reserve a column beside the maze, which then fits
+  the remaining space; parchment can scroll vertically. Server visibility is still 5x5.
+- Key/clue/finale messages, free key retries, one-use neutral clues, shared finale
+  progress, cancellation and movement-focus restoration reuse existing actions.
+- Notifications and Team Chat use matching teal/gold frames, serif text and themed
+  scrollbars. Histories, adjustable divider, 220-pixel sidebar width, Send/Enter and
+  independent scroll-follow behaviour remain in place.
+- UI files separate cached artwork (WizardAssets), portrait entrance (WizardPortrait),
+  scroll painting (ParchmentPanel), controls (QuestionPanel/AnswerField), positioning
+  (WizardPlayArea), key hint (InteractionPrompt) and sidebar frame (DungeonSectionBorder).
+- No server/protocol/game-state or map edits. Menus, avatar selection, recovery and
+  full reset remain separate milestones. Round reset must clear wizard/prompt end state.
+- Manual checks: enter a key tile, press E, read/answer/retry/cancel, move away,
+  test clues/finale and WIN/LOSE; resize wide/narrow; use chat, divider and scrollbars;
+  verify Tab/Enter and clicking the maze restores movement focus. No live Swing
+  results are claimed. Generated asset records are in sprites/ui/generation-prompts.json.
+
+Wizard UI verification: full offline Maven verify passed 126 tests, no failures/errors/skips;
+wide and narrow offscreen previews were inspected and text spacing refined.
+Live keyboard/visual acceptance remains pending; changes are not committed or pushed.
+
+
+### Wizard readability and feedback refinement
+
+- Key hint uses brighter, nearly steady sans-serif lettering. Questions use wrapped,
+  dark 17-point sans-serif text on parchment with one vertical scrollbar.
+- The parchment overlaps the wizard base to remove the visible gap. Transparent
+  overlapping components disable optimized sibling painting; the viewport uses
+  simple scrolling to avoid copying stale background pixels over artwork.
+- Server-confirmed key/finale answers show a pleased wizard and "Correct! Well done."
+  Wrong key/finale answers show a stern wizard and "Wrong - try again."
+  Clues always retain a neutral portrait and "Clue submitted." No correctness is inferred.
+- Completed key/clue feedback remains for 1.6 seconds; a new question cancels that
+  pending close. Answer controls are disabled during completion feedback.
+- Reaction PNGs are generated separately from the approved portrait using built-in
+  imagegen; source names and the expression-edit prompt are recorded with UI assets.
+- Development shortcuts remain server-only and default-off. Use `--dev-shortcuts`
+  (with the hyphen) on GameServer, then enter `qqq` into the normal answer field.
+  The launch flag does not control client artwork or layout.
+- Manual checks still needed: repeated wrong/correct answers, scrolling a long question,
+  resizing/repainting while moving, clue neutrality and both finale displays.
+
+
+### Optional question hints and checkpoint reminders
+
+- The parchment offers **Need a hint?** for KEY and FINAL questions. One short hint
+  appears only when requested, without collecting keys, consuming clues, advancing
+  final progress or deducting time. The normal countdown continues.
+- QuestionBank loads `question-hints.txt`: `exact prompt|guidance`. All current 50 KEY
+  and 10 FINAL prompts have guidance. `questions.txt`, category pools, constructors,
+  answer checking and selection APIs retain their existing format and behavior.
+  New or reworded prompts need matching hint entries; otherwise the server reports
+  that guidance is unavailable. Custom stream-loaded banks can omit hints.
+- Shared interface addition: `REQUEST_HINT <active-id>` -> requester-only
+  `QUESTION_HINT <active-id> <guidance>`. Server validates player/session, position,
+  active token, availability and finale eligibility. Repeated requests are stable.
+  Rejections use existing INTERACTION statuses. CLUE is deliberately excluded.
+  Clients ignore hints for closed/replaced questions. Rebuild client/server together;
+  networking and question-service owners should preserve these contracts.
+- A blocked checkpoint movement produces requester-only
+  `INTERACTION - CHECKPOINT_WAIT <action>`. It explains whether the player must
+  answer their clue, await their partner's direction, or both. One notice per unmet
+  state avoids held-key flooding, preserves the open question and leaves chat usable.
+- Route gates now use near-black iron, cold highlights, pointed bars and dim reddish
+  lock details with darker supports. The golden final gate remains distinct.
+- Manual checks remain: hints for keys/finale, stale responses, longer parchment
+  content while resizing, the three checkpoint reminders, gate visibility and focus.

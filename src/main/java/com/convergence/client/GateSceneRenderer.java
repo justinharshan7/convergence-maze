@@ -104,21 +104,21 @@ final class GateSceneRenderer {
             stone.scale(size / 80.0, size / 80.0);
             stone.setColor(new Color(15, 20, 17, 65));
             stone.fill(new Ellipse2D.Double(-10, -3, 26, 8));
-            stone.setPaint(new GradientPaint(-8, -27, new Color(124, 127, 111),
-                    8, 0, new Color(58, 65, 59)));
+            stone.setPaint(new GradientPaint(-8, -27, gold ? new Color(124, 127, 111) : new Color(47, 52, 48),
+                    8, 0, gold ? new Color(58, 65, 59) : new Color(11, 16, 15)));
             stone.fill(new Rectangle2D.Double(-8, -27, 16, 27));
-            stone.setColor(new Color(44, 51, 46));
+            stone.setColor(gold ? new Color(44, 51, 46) : new Color(6, 11, 10));
             Path2D side = new Path2D.Double();
             side.moveTo(8, -27); side.lineTo(12, -31);
             side.lineTo(12, -4); side.lineTo(8, 0); side.closePath(); stone.fill(side);
-            stone.setColor(new Color(157, 158, 133));
+            stone.setColor(gold ? new Color(157, 158, 133) : new Color(71, 76, 66));
             Path2D cap = new Path2D.Double();
             cap.moveTo(-10, -27); cap.lineTo(-6, -32);
             cap.lineTo(13, -32); cap.lineTo(9, -27); cap.closePath(); stone.fill(cap);
             stone.setColor(new Color(40, 49, 42, 160));
             stone.drawLine(-8, -9, 8, -9); stone.drawLine(-8, -18, 8, -18);
             stone.drawLine(-1, -27, -1, -18); stone.drawLine(3, -18, 3, -9);
-            stone.setColor(gold ? new Color(208, 165, 61) : new Color(153, 163, 158));
+            stone.setColor(gold ? new Color(208, 165, 61) : new Color(58, 67, 64));
             stone.fillRect(-9, -25, 18, 2);
             stone.setColor(new Color(62, 101, 36, 190));
             stone.drawLine(-9, -2, -11, -7); stone.drawLine(-8, -2, -6, -6);

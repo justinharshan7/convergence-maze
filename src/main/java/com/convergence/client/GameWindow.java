@@ -33,7 +33,7 @@ public class GameWindow extends JFrame {
     private final QuestionPanel questionPanel = new QuestionPanel();
     private final JTextArea prompt = questionPanel.prompt;
     private final JTextField answer = questionPanel.answer;
-    private final JLabel questionStatus = questionPanel.status;
+    private final JTextArea questionStatus = questionPanel.status;
     private String questionId;
     private final JButton submit = questionPanel.submit;
     private final JButton cancel = questionPanel.cancel;
@@ -41,6 +41,7 @@ public class GameWindow extends JFrame {
     private int finalProgress = -1;
     private boolean won;
     private final CheckpointPanel checkpointPanel = new CheckpointPanel();
+    private final WizardPlayArea playArea = new WizardPlayArea(mazePanel, questionPanel);
 
     public GameWindow(String host, String name) throws Exception {
         super("Convergence Maze - " + name);
@@ -54,23 +55,30 @@ public class GameWindow extends JFrame {
         JPanel header = new JPanel(new BorderLayout(12, 0));
         GameTheme.surface(header);
         GameTheme.label(timeLabel, true);
+        timeLabel.setFont(new java.awt.Font(java.awt.Font.SERIF, java.awt.Font.BOLD, 18));
         header.setBorder(BorderFactory.createEmptyBorder(3, 6, 3, 6));
-        header.add(timeLabel, BorderLayout.WEST);
-        header.add(checkpointPanel, BorderLayout.CENTER);
+        JLabel gameTitle = new JLabel("Convergence Maze");
+        gameTitle.setFont(new java.awt.Font(java.awt.Font.SERIF, java.awt.Font.BOLD, 20));
+        GameTheme.label(gameTitle, true);
+        timeLabel.setHorizontalAlignment(JLabel.CENTER);
+        header.add(gameTitle, BorderLayout.WEST);
+        header.add(timeLabel, BorderLayout.CENTER);
+        header.add(checkpointPanel, BorderLayout.EAST);
         add(header, BorderLayout.NORTH);
-        JPanel playArea = new JPanel(new BorderLayout());
-        GameTheme.surface(playArea);
-        playArea.add(mazePanel, BorderLayout.CENTER);
         add(playArea, BorderLayout.CENTER);
         JSplitPane sidebar = createSidebar(notifications, chatPanel);
         add(sidebar, BorderLayout.EAST);
-        playArea.add(questionPanel, BorderLayout.SOUTH);
         questionPanel.setVisible(false);
         Runnable submitAnswer = () -> {
             if (!won && questionId != null) {
                 network.send(Protocol.ANSWER + " " + questionId + " " + answer.getText());
             }
         };
+        questionPanel.hint.addActionListener(event -> {
+            if (!won && questionId != null) {
+                network.send(Protocol.REQUEST_HINT + " " + questionId);
+            }
+        });
         answer.addActionListener(e -> submitAnswer.run());
         submit.addActionListener(e -> submitAnswer.run());
         cancel.addActionListener(e -> {
@@ -118,7 +126,7 @@ public class GameWindow extends JFrame {
         sidebar.setDividerLocation(1.0 / 3.0);
         int minimumHeight = header.getPreferredSize().height + 80 + 120
                 + sidebar.getDividerSize() + getInsets().top + getInsets().bottom;
-        setMinimumSize(new Dimension(380, minimumHeight));
+        setMinimumSize(new Dimension(760, Math.max(480, minimumHeight)));
         setLocationRelativeTo(null);
         setVisible(true);
         mazePanel.requestFocusInWindow();
@@ -153,6 +161,7 @@ public class GameWindow extends JFrame {
         if (won) return;
         questionId = null;
         questionPanel.setVisible(false);
+        playArea.refreshPrompt();
         revalidate();
         mazePanel.requestFocusInWindow();
     }
@@ -192,6 +201,9 @@ public class GameWindow extends JFrame {
                     String token = finale[1] + ":" + finale[2];
                     boolean sameQuestion = token.equals(questionId);
                     questionId = token;
+                    boolean advanced = progress > 0 && !sameQuestion && questionPanel.isVisible();
+                    questionPanel.setKind("FINAL");
+                    if (advanced) questionPanel.correctReaction();
                     prompt.setText(finale[6] + "\n" + "_ ".repeat(letters).trim());
                     if (!sameQuestion) answer.setText("");
                     questionStatus.setText("Shared finale: " + progress + "/3. Either player can answer.");
@@ -206,6 +218,9 @@ public class GameWindow extends JFrame {
                 SwingUtilities.invokeLater(() -> {
                     if (won || finalSession != null && !finalSession.equals(victory[1])) return;
                     won = true;
+                    playArea.endRound();
+                    questionPanel.setKind("WIN");
+                    questionPanel.correctReaction();
                     finalSession = victory[1];
                     finalProgress = 3;
                     questionId = null;
@@ -226,6 +241,7 @@ public class GameWindow extends JFrame {
                     if (won) return;
                     if (p[1].equals(questionId)) return;
                     questionId = p[1];
+                    questionPanel.setKind(p[2]);
                     prompt.setText(p[3]);
                     answer.setText("");
                     questionStatus.setText(p[2].equals("CLUE")
@@ -236,19 +252,40 @@ public class GameWindow extends JFrame {
                     answer.requestFocusInWindow();
                 });
                 break;
+            case Protocol.QUESTION_HINT: {
+                String[] guidance = line.split(" ", 3);
+                if (guidance.length != 3) break;
+                SwingUtilities.invokeLater(() -> {
+                    if (!won && guidance[1].equals(questionId) && questionPanel.isVisible()) {
+                        questionPanel.showHint(guidance[2]);
+                        answer.requestFocusInWindow();
+                    }
+                });
+                break;
+            }
             case Protocol.INTERACTION:
                 SwingUtilities.invokeLater(() -> {
                     boolean current = p[1].equals(questionId) || p[1].equals("-");
                     if (p[2].equals("RETRY") && current) {
                         questionStatus.setText(p[3]);
+                        questionPanel.retryReaction();
                         answer.selectAll();
                         answer.requestFocusInWindow();
+                    } else if (current && (p[2].equals("FINAL_ADVANCED")
+                            || p[2].equals("FINAL_WON"))) {
+                        questionPanel.correctReaction();
                     } else if ((p[2].equals("UNAVAILABLE") || p[2].equals("INVALID")
                             || p[2].equals("NOT_READY")) && current) {
                         questionStatus.setText(p[3]);
                     } else if (current && (p[2].equals("CANCELLED") || p[2].equals("STALE")
                             || p[2].equals("COLLECTED") || p[2].equals("CLUE_SUBMITTED"))) {
-                        if (questionId != null) closeQuestion();
+                        if (questionId != null && (p[2].equals("COLLECTED")
+                                || p[2].equals("CLUE_SUBMITTED"))) {
+                            questionId = null;
+                            questionStatus.setText(p[3]);
+                            questionPanel.finishReaction(p[2].equals("CLUE_SUBMITTED"),
+                                    this::closeQuestion);
+                        } else if (questionId != null) closeQuestion();
                     }
                     if (!p[2].equals("CANCELLED") || !p[1].equals("-")) {
                         notifications.addMessage("[game] " + p[3]);
@@ -264,6 +301,7 @@ public class GameWindow extends JFrame {
                 SwingUtilities.invokeLater(() -> {
                     if (p[0].equals(Protocol.KEY_FOUND)) {
                         mazePanel.keyCollected(Integer.parseInt(p[1]), Integer.parseInt(p[2]));
+                        playArea.refreshPrompt();
                     }
                     notifications.addMessage("[game] "
                             + (p[0].equals(Protocol.KEY_FOUND) ? "Collected key " : "Opened gate ")
@@ -286,7 +324,10 @@ public class GameWindow extends JFrame {
                 int r = Integer.parseInt(p[1]);
                 int c = Integer.parseInt(p[2]);
                 String data = p[3];
-                SwingUtilities.invokeLater(() -> mazePanel.setView(r, c, data));
+                SwingUtilities.invokeLater(() -> {
+                    mazePanel.setView(r, c, data);
+                    playArea.refreshPrompt();
+                });
                 break;
             }
             case Protocol.POS: {
@@ -326,6 +367,7 @@ public class GameWindow extends JFrame {
                 SwingUtilities.invokeLater(() -> {
                     closeQuestion();
                     mazePanel.stopMotion();
+                    playArea.endRound();
                     notifications.addMessage("[game] Time is up. Both players lose.");
                 });
                 break;

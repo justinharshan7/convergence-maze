@@ -343,6 +343,9 @@ public class ServerIntegrationTest {
         assertEquals(first, finalFrame(b, 0));
         observer.expectSilence(); observer.close();
         Set<String> prompts = new java.util.HashSet<>(); prompts.add(first.prompt());
+        a.send("REQUEST_HINT " + first.token());
+        assertTrue(a.until("QUESTION_HINT ").startsWith("QUESTION_HINT " + first.token() + " "));
+        b.expectSilence();
         for (int i = 0; i < 10; i++) {
             a.send("ANSWER " + first.token() + " wrong");
             assertTrue(a.read().contains(" RETRY "));
@@ -552,6 +555,10 @@ public class ServerIntegrationTest {
         a.send("INTERACT");
         String[] first = a.until("QUESTION ").split(" ", 4);
         for (int repeat = 0; repeat < 12; repeat++) a.send("MOVE DOWN");
+        String waiting = a.readRaw();
+        assertTrue(waiting.contains(" CHECKPOINT_WAIT "));
+        assertTrue(waiting.contains("Press E to answer your clue"));
+        assertTrue(waiting.contains("wait for your partner"));
         a.expectRawSilence(); b.expectRawSilence();
         a.send("INTERACT");
         assertArrayEquals(first, a.until("QUESTION ").split(" ", 4));
@@ -574,6 +581,10 @@ public class ServerIntegrationTest {
         assertFloorView(a.until("VIEW "));
         assertEquals("CHECKPOINT 1 1 0 0", a.untilRaw("CHECKPOINT "));
         assertEquals("HINT At Choice 1, go DOWN.", b.readRaw());
+        a.send("MOVE DOWN");
+        String waitingForPartner = a.readRaw();
+        assertTrue(waitingForPartner.contains(" CHECKPOINT_WAIT "));
+        assertTrue(waitingForPartner.contains("Your clue is submitted"));
         a.send("MOVE DOWN"); a.expectRawSilence(); b.expectRawSilence();
 
         // The early hint counts when B arrives, without requiring A to resubmit.
@@ -588,6 +599,10 @@ public class ServerIntegrationTest {
         String[] question = b.until("QUESTION ").split(" ", 4);
         b.send("ANSWER forged wrong");
         assertTrue(b.readRaw().contains(" STALE "));
+        b.send("MOVE DOWN");
+        String mustAnswer = b.readRaw();
+        assertTrue(mustAnswer.contains(" CHECKPOINT_WAIT "));
+        assertTrue(mustAnswer.contains("Your direction is ready"));
         b.send("MOVE DOWN"); b.expectRawSilence();
         b.send("ANSWER " + question[1] + " wrong");
         assertTrue(b.readRaw().contains(" CLUE_SUBMITTED "));
@@ -737,6 +752,30 @@ public class ServerIntegrationTest {
             assertEquals(6,full);
             assertEquals(java.util.Set.of("0","1"),routes);
         } finally { pool.shutdownNow(); }
+    }
+
+    @Test public void optionalKeyHintsArePrivateStableAndRejectForgedAndMovedRequests() throws Exception {
+        Client a = connect(); a.send("JOIN A"); a.until("HIDE_PLAYERS");
+        Client b = connect(); b.send("JOIN B"); b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS");
+        Client observer = connect();
+        move(a, b, "DOWN");
+        a.send("INTERACT");
+        String[] question = a.until("QUESTION ").split(" ", 4);
+        a.send("REQUEST_HINT " + question[1]);
+        String first = a.until("QUESTION_HINT ");
+        assertTrue(first.startsWith("QUESTION_HINT " + question[1] + " "));
+        a.send("REQUEST_HINT " + question[1]);
+        assertEquals(first, a.until("QUESTION_HINT "));
+        b.expectSilence(); observer.expectSilence();
+        b.send("REQUEST_HINT " + question[1]);
+        assertTrue(b.until("INTERACTION ").contains(" STALE "));
+        observer.send("REQUEST_HINT " + question[1]);
+        assertTrue(observer.until("INTERACTION ").contains(" STALE "));
+        a.send("INTERACT");
+        assertArrayEquals(question, a.until("QUESTION ").split(" ", 4));
+        move(a, b, "UP");
+        a.send("REQUEST_HINT " + question[1]);
+        assertTrue(a.until("INTERACTION ").contains(" STALE "));
     }
 
     private static class Client implements AutoCloseable {

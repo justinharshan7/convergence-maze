@@ -16,6 +16,13 @@ final class DungeonButtonUI extends BasicButtonUI {
                 : model.isArmed() && model.isPressed() ? GameTheme.PRESSED
                 : model.isRollover() ? GameTheme.HOVER : GameTheme.CONTROL);
         graphics.fillRect(0, 0, button.getWidth(), button.getHeight());
+
+        // A restrained inner bevel complements the existing focus and state border.
+
+        graphics.setColor(new java.awt.Color(223, 184, 102, button.isEnabled() ? 110 : 35));
+        graphics.drawRect(3, 3, button.getWidth() - 7, button.getHeight() - 7);
+        graphics.setColor(new java.awt.Color(0, 0, 0, 85));
+        graphics.drawLine(4, button.getHeight() - 5, button.getWidth() - 5, button.getHeight() - 5);
         super.paint(graphics, component);
     }
 

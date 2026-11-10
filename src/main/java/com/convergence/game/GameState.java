@@ -119,6 +119,38 @@ public class GameState {
         return new Interaction(active.id, "QUESTION", assignments.get(key.id()).text,
                 -1, 0, false, key.type() == TileType.CLUE ? "CLUE" : "KEY", null);
     }
+    // A read-only hint request reuses answer eligibility without changing progress or time.
+
+    public synchronized Interaction questionHint(int playerId, String id) {
+        Player player = players.get(playerId);
+        if (player == null || id == null || id.isBlank()) {
+            return feedback("-", "STALE", "Open a question before asking for a hint.");
+        }
+        if (isWon()) return feedback(id, "FINISHED", "The shared adventure is complete.");
+        if (!connectedPlayers.contains(playerId)) {
+            return feedback(id, "UNAVAILABLE", "Your connection is unavailable.");
+        }
+        String guidance;
+        if (id.contains(":")) {
+            if (!finalPuzzle.matches(id)) return feedback(id, "STALE", "Open the current final question.");
+            if (!finalEligible()) return finalNotReady(id);
+            guidance = finalPuzzle.hint(bank);
+        } else {
+            Pending active = pending.get(playerId);
+            if (active == null || !active.id.equals(id) || active.object.team() != player.team
+                    || active.object.row() != player.row || active.object.col() != player.col
+                    || collected.contains(active.object.id())) {
+                return feedback(id, "STALE", "Stand on the key and open its question again.");
+            }
+            if (active.object.type() != TileType.KEY) {
+                return feedback(id, "UNAVAILABLE", "Optional hints are for key and final questions only.");
+            }
+            guidance = bank.hint(assignments.get(active.object.id()));
+        }
+        return guidance.isBlank() ? feedback(id, "UNAVAILABLE", "No hint is available for this question.")
+                : feedback(id, "QUESTION_HINT", guidance);
+    }
+
     public synchronized Interaction cancel(int playerId, String id) {
         if (players.containsKey(playerId) && finalPuzzle.matches(id)) {
             return feedback(id, "CANCELLED", "Panel closed locally. Shared progress is retained.");

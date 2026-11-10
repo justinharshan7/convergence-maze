@@ -48,12 +48,12 @@ final class GateArtworkRenderer {
         arch.moveTo(13, 69); arch.lineTo(13, 31);
         arch.curveTo(13, 1, 67, 1, 67, 31); arch.lineTo(67, 69);
         gate.setStroke(new BasicStroke(9, BasicStroke.CAP_SQUARE, BasicStroke.JOIN_ROUND));
-        gate.setColor(gold ? new Color(95, 59, 13) : new Color(29, 33, 38));
+        gate.setColor(gold ? new Color(95, 59, 13) : new Color(5, 7, 9));
         gate.draw(arch);
         gate.setStroke(new BasicStroke(6));
         gate.setPaint(metal(gold)); gate.draw(arch);
         gate.setStroke(new BasicStroke(1));
-        gate.setColor(gold ? new Color(255, 233, 154) : new Color(216, 225, 232));
+        gate.setColor(gold ? new Color(255, 233, 154) : new Color(104, 116, 126));
         gate.draw(arch);
         if (gold) {
             Path2D jewel = new Path2D.Double();
@@ -65,8 +65,8 @@ final class GateArtworkRenderer {
 
     private static GradientPaint metal(boolean gold) {
         return new GradientPaint(16, 16,
-                gold ? new Color(255, 222, 119) : new Color(185, 198, 209),
-                65, 65, gold ? new Color(153, 95, 16) : new Color(37, 43, 51));
+                gold ? new Color(255, 222, 119) : new Color(61, 73, 83),
+                65, 65, gold ? new Color(153, 95, 16) : new Color(4, 6, 8));
     }
 
     // Bars, rails and lock share the same black/silver or gold material.
@@ -74,8 +74,15 @@ final class GateArtworkRenderer {
     private static void paintClosedBars(Graphics2D gate, boolean gold) {
         for (int x = 22; x <= 58; x += 9) {
             double top = 16 + Math.abs(x - 40) * 0.43;
+            if (!gold) {
+                Path2D spear = new Path2D.Double();
+                spear.moveTo(x, top - 5); spear.lineTo(x + 3, top + 2);
+                spear.lineTo(x - 3, top + 2); spear.closePath();
+                gate.setPaint(metal(false));
+                gate.fill(spear);
+            }
             gate.setStroke(new BasicStroke(5));
-            gate.setColor(gold ? new Color(102, 65, 15) : new Color(24, 28, 33));
+            gate.setColor(gold ? new Color(102, 65, 15) : new Color(3, 5, 7));
             gate.draw(new java.awt.geom.Line2D.Double(x, top, x, 68));
             gate.setStroke(new BasicStroke(2.5f));
             gate.setPaint(metal(gold));
@@ -83,10 +90,16 @@ final class GateArtworkRenderer {
         }
         gate.setStroke(new BasicStroke(5)); gate.setPaint(metal(gold));
         gate.drawLine(17, 43, 63, 43); gate.drawLine(17, 61, 63, 61);
-        gate.setColor(gold ? new Color(247, 195, 67) : new Color(146, 159, 169));
+        gate.setColor(gold ? new Color(247, 195, 67) : new Color(28, 35, 41));
         gate.fill(new RoundRectangle2D.Double(33, 38, 14, 17, 3, 3));
         gate.setColor(new Color(37, 29, 17));
         gate.fillOval(38, 42, 4, 4); gate.fillRect(39, 45, 2, 5);
+        if (!gold) {
+            gate.setColor(new Color(125, 36, 32));
+            gate.fillOval(35, 41, 3, 2); gate.fillOval(42, 41, 3, 2);
+            gate.setColor(new Color(76, 86, 93));
+            gate.drawLine(35, 51, 44, 51);
+        }
     }
 
     // Victory shows a static open pose; interpolation and opening effects are deferred.
