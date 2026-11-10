@@ -973,3 +973,66 @@ The tests do not prove Swing visual interaction, Windows LAN connectivity, or fu
 question/lifecycle/reconnect behavior. Test the UI locally in IntelliJ and run the LAN
 check on two laptops before the demonstration. JUnit 4.13.2 is test-only; the running
 game has no new third-party dependency.
+
+
+## Dark garden visual milestone
+
+### Environment and frame
+
+Dark charcoal paving and deep-green grass replace the earlier sand/bright grass palette.
+The legacy SAND material identifier now loads dark paving. Buried bones/skulls and
+pumpkins decorate only visible blocked grass; decoration has no gameplay effect.
+Dark textured stone margins, winding vines with mixed-size leaves and sparse seeded
+webs frame the unchanged largest-fit maze square. Placement is stable across redraws.
+No extra terrain, hidden tiles, map coordinates or collision rules are introduced.
+
+### Characters and walking
+
+Blue/crimson avatars use approved elevated painterly four-direction artwork at 64%
+of tile height, with a common foot anchor, soft contact/cast shadows and side shading.
+Two cached frames animate confirmed adjacent VIEW/POS steps; side poses alternate a
+wide stride and narrow passing step. Idle resumes after 220 ms without another step.
+Direction-key input may turn the local character even when movement is blocked, but
+rejected moves do not start a new walking pulse. Trap tiles/returns, larger jumps and
+WIN/LOSE stop walking. Hidden partners are never drawn from retained animation history.
+The dark-gold girl has matching directional/walk assets ready; avatar selection and
+network avatar identity are still pending. Normal play retains blue/crimson routes.
+
+Existing messages lack movement-cause metadata: future one-tile non-trap teleports
+need an explicit snap hook coordinated with networking/reset/recovery. Full round
+reset must clear animation/history and confirmed-key effect state. No server or
+protocol files changed in this milestone. Wall-only partner turns are not transmitted.
+
+### Objects
+
+- Antique gold keys are smaller, with ground shadows. Standing on a key brings it
+  above the head; own-route KEY_FOUND starts an 850 ms rise/sparkle/fade effect once.
+  Wrong answers and cancellation never collect or animate a reward.
+- Clue/choice checkpoints use gold borders over path material; K/C/G/F number badges
+  are hidden, while authoritative IDs and numbered hints remain unchanged.
+- Steel route gates face their visible corridor with stone supports on known grass
+  banks. Horizontal passages use a 75-degree plan angle. Unlocked gate views become
+  floor. The final gate is gold, with a static open pose at progress 3/3.
+- Traps use a recessed stone spike pit over path ground instead of red/T placeholders.
+  The existing server checkpoint return and shared 60-second deduction are unchanged.
+- The existing progress jar stays near F. The reddish-purple elixir redesign,
+  filling animation and gate-opening animation remain planned.
+
+### Verification and remaining integration
+
+Maven offline verify passed 122 tests, with zero failures/errors/skips. Rendering checks
+cover clipping, foot anchoring, privacy, walking timing, distinct side-leg silhouettes,
+trap bounds and existing gameplay/socket regressions. Installed asset/game previews
+were rendered and inspected. User approved the garden/frame appearance and trap design;
+front/back walking was reported working. Revised side walking still needs live testing.
+No new live Swing results are claimed. Check all directions, stop/wall/checkpoint
+behaviour, traps, shared-centre separation, resizing, focus, chat and WIN/LOSE manually.
+
+Asset generation records are beside the image resources. Preview files, rejected
+samples and backups stay under ignored target/. No IDE settings or build output belong
+in the commit. Host/Join menus, avatar selection, Ready-triggered start, full reset and
+recovery remain future integration work, subject to the current teammate baseline.
+
+Planned menu flow: Main Menu -> Host Game or Join Game -> connected lobby with both
+players Ready -> Game -> Result. Host starts one server and connects its own player;
+Join accepts the host address. Main menu/result/restart flows are not implemented here.

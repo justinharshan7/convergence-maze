@@ -26,7 +26,7 @@ public class PlayerGroundShadowTest {
         assertTrue((image.getRGB(x, y) >>> 24) > 50);
         for (int col = x; col < 160; col++) {
             int alpha = image.getRGB(col, y) >>> 24;
-            assertTrue("Fade has no opaque disk or hard ring", alpha <= previous && alpha <= 72);
+            assertTrue("Fade has no opaque disk or hard ring", alpha <= previous && alpha <= 145);
             previous = alpha;
         }
         assertEquals(0, previous);

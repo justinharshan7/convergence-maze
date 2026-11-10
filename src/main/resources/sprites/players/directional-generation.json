@@ -1,0 +1,26 @@
+{
+  "purpose": "Four static directions; left/right have a single frozen walking stride. No walking animation.",
+  "order": [
+    "DOWN/front",
+    "UP/back",
+    "LEFT/stride",
+    "RIGHT/stride"
+  ],
+  "assets": [
+    "player-a-directions.png",
+    "player-b-directions.png",
+    "player-girl-gold-directions.png"
+  ],
+  "source": "Built-in imagegen, edited from approved blue/crimson designs. Four equal horizontal cells; runtime alpha bounds trim each cell and preserve foot anchoring.",
+  "elevated_revision": {
+    "tool": "built-in imagegen",
+    "sources": {
+      "player-a-directions.png": "exec-b10b0f60-509c-43bd-ba9d-ae2b0eb34939.png",
+      "player-b-directions.png": "exec-cafd2c3c-f8e1-4e99-885e-676dfab6e969.png",
+      "player-girl-gold-directions.png": "exec-2391c62d-c869-438b-ba68-57bdf3caffb5.png"
+    },
+    "style": "Approved elevated painterly previews; navy, crimson, and dark-gold side-braid girl. Front, back, left stride, right stride. No walking animation.",
+    "prompt_spec": "Four equal horizontal cells; elevated orthographic camera looking down 40 degrees; textured dimensional cloth and leather, soft dark silhouette, warm upper-left light/cool right shade, transparent background, full figures with equal scale and foot baseline. Preserve approved identities/outfits. Girl background removal retried before integration.",
+    "girl_status": "Directional artwork updated; avatar selection and network identity remain unimplemented."
+  }
+}

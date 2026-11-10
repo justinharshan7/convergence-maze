@@ -29,8 +29,82 @@ public class MazePanel extends JPanel {
     private int myRow, myCol;
     private int myTeam;
     private boolean hasView;
+    private PlayerFacing facing = PlayerFacing.DOWN;
+    private final PlayerWalkState walk = new PlayerWalkState();
+    private final Map<Integer, PlayerWalkState> mateWalk = new ConcurrentHashMap<>();
+    private final Map<Integer, int[]> mateHistory = new ConcurrentHashMap<>();
+    private final Map<Integer, Long> mateSeen = new ConcurrentHashMap<>();
+    private final javax.swing.Timer walkTimer = new javax.swing.Timer(25, event -> {
+        repaint();
+        if (!walking(System.nanoTime())) ((javax.swing.Timer) event.getSource()).stop();
+    });
+
+    // Animation histories never determine visibility; only the live server positions do.
+
+    private boolean walking(long now) {
+        return walk.active(now) || mates.keySet().stream().anyMatch(id ->
+                mateWalk.containsKey(id) && mateWalk.get(id).active(now));
+    }
+
+    private void startWalkingTimer() {
+        if (isDisplayable() && walking(System.nanoTime())) walkTimer.start();
+    }
+
+    public void stopMotion() {
+        walk.stop();
+        mateWalk.values().forEach(PlayerWalkState::stop);
+        walkTimer.stop();
+        repaint();
+    }
+
+    private final Map<Integer, PlayerFacing> mateFacing = new ConcurrentHashMap<>();
+
+    // A local turn is cosmetic, even when the server blocks the requested step.
+
+    public void face(PlayerFacing direction) {
+        facing = direction;
+        repaint();
+    }
+
+    PlayerFacing facing() {
+        return facing;
+    }
+
+    PlayerFacing teammateFacing(int id) {
+        return mateFacing.getOrDefault(id, PlayerFacing.DOWN);
+    }
     private final Map<Integer, int[]> mates = new ConcurrentHashMap<>();
     private final JarIndicator jar = new JarIndicator();
+    private int finalCompleted;
+    private final KeyCollectionEffect keyEffect = new KeyCollectionEffect();
+    private final javax.swing.Timer keyTimer = new javax.swing.Timer(25, event -> {
+        repaint();
+        if (!keyEffect.active(System.nanoTime())) ((javax.swing.Timer) event.getSource()).stop();
+    });
+
+    // Only a server reward starts the effect; E, cancel and wrong answers never call this.
+
+    public void keyCollected(int route, int number) {
+        if (route != myTeam || !hasView) return;
+        if (keyEffect.start(number, myRow, myCol, System.nanoTime()) && isDisplayable()) {
+            keyTimer.start();
+        }
+        repaint();
+    }
+
+    @Override
+    public void addNotify() {
+        super.addNotify();
+        if (keyEffect.active(System.nanoTime())) keyTimer.start();
+        startWalkingTimer();
+    }
+
+    @Override
+    public void removeNotify() {
+        keyTimer.stop();
+        stopMotion();
+        super.removeNotify();
+    }
 
     public MazePanel() {
         for (int r = 0; r < SIZE; r++) {
@@ -56,9 +130,19 @@ public class MazePanel extends JPanel {
 
     /** data = the 5 rows joined with '/'. */
     public void setView(int row, int col, String data) {
+        String[] incoming = data.split("/");
+        boolean trap = incoming.length > RADIUS && incoming[RADIUS].length() > RADIUS
+                && TileType.kind(incoming[RADIUS].charAt(RADIUS)) == TileType.TRAP;
+        boolean leavingTrap = hasView
+                && TileType.kind(view[RADIUS][RADIUS]) == TileType.TRAP;
+        walk.observe(row, col, !hasView || trap || leavingTrap, System.nanoTime());
+        if (hasView && !trap && !leavingTrap) {
+            facing = PlayerFacing.afterStep(facing, row - myRow, col - myCol);
+        }
         myRow = row;
         myCol = col;
         hasView = true;
+        startWalkingTimer();
         String[] rows = data.split("/");
         for (int r = 0; r < SIZE; r++) {
             for (int c = 0; c < SIZE; c++) {
@@ -70,16 +154,40 @@ public class MazePanel extends JPanel {
     }
 
     public void setTeammate(int id, int row, int col) {
+        long now = System.nanoTime();
+        int[] previous = mateHistory.get(id);
+        boolean stale = now - mateSeen.getOrDefault(id, now) > 500_000_000L;
+        PlayerFacing old = teammateFacing(id);
+        mateFacing.put(id, previous == null || stale ? PlayerFacing.DOWN
+                : PlayerFacing.afterStep(old, row - previous[0], col - previous[1]));
+        mateWalk.computeIfAbsent(id, unused -> new PlayerWalkState())
+                .observe(row, col, previous == null || stale, now);
+        mateHistory.put(id, new int[]{row, col});
+        mateSeen.put(id, now);
         mates.put(id, new int[]{row, col});
+        startWalkingTimer();
         repaint();
     }
 
     public void clearPlayers() {
         mates.clear();
+        mateFacing.clear();
+        mateHistory.clear();
+        mateSeen.clear();
+        mateWalk.clear();
+        repaint();
+    }
+
+    // HIDE_PLAYERS hides immediately; a following POS may reuse a recent visible step history.
+
+    public void beginPlayerRefresh() {
+        mates.clear();
         repaint();
     }
 
     public void setFinalProgress(int completed) {
+        if (completed >= 3) stopMotion();
+        finalCompleted = Math.max(0, Math.min(3, completed));
         jar.setProgress(completed);
         repaint();
     }
@@ -152,6 +260,13 @@ public class MazePanel extends JPanel {
 
     private String labelFor(char tile) {
         char kind = TileType.kind(tile);
+        // Artwork identifies keys and checkpoints; numbers stay in server metadata and hints.
+
+        if (kind == TileType.KEY || kind == TileType.CLUE || kind == TileType.CHOICE
+                || kind == TileType.GATE || kind == TileType.FINAL_PUZZLE
+                || kind == TileType.TRAP) {
+            return null;
+        }
         int number = TileType.number(tile);
         if (number > 0) {
             String prefix = kind == TileType.KEY ? "K" : kind == TileType.GATE ? "G" : "C";
@@ -194,9 +309,33 @@ public class MazePanel extends JPanel {
         GrassPathEdgeRenderer.paint(g, view, myRow - RADIUS, myCol - RADIUS, TILE);
         StoneEdgingRenderer.paint(g, view, myRow - RADIUS, myCol - RADIUS, TILE);
         ViewportFrameShadow.paint(g, SIZE * TILE, TILE, frameEdges);
+
+        // Sparse props stay in known blocked grass and never cover interactive objects.
+
+        GardenDecorationRenderer.paint(g, view, myRow - RADIUS, myCol - RADIUS, TILE);
+
+        // Paint visible object artwork before players, keeping their ground continuous.
+
+        for (int row = 0; row < SIZE; row++) for (int col = 0; col < SIZE; col++) {
+            boolean key = TileType.kind(view[row][col]) == TileType.KEY;
+            if (key && (playerOnTile(row, col)
+                    || keyEffect.covers(myRow + row - RADIUS, myCol + col - RADIUS,
+                    System.nanoTime()))) continue;
+            if (TileType.kind(view[row][col]) == TileType.TRAP) {
+                TrapArtworkRenderer.paint(g, col * TILE, row * TILE, TILE);
+            }
+            MazeObjectRenderer.paint(g, view[row][col], col * TILE, row * TILE, TILE);
+
+        }
+        GateSceneRenderer.paint(g, view, TILE, finalCompleted == 3);
         for (int row = 0; row < SIZE; row++) for (int col = 0; col < SIZE; col++) {
             String label = labelFor(view[row][col]);
             if (label != null && !playerOnTile(row, col)) {
+                char kind = TileType.kind(view[row][col]);
+                if (kind == TileType.KEY || kind == TileType.CLUE || kind == TileType.CHOICE) {
+                    paintOccupiedLabel(g, label, row, col);
+                    continue;
+                }
                 g.setColor(TileType.kind(view[row][col]) == TileType.FINAL_PUZZLE
                         ? Color.WHITE : Color.BLACK);
                 drawLabel(g, label, row, col);
@@ -207,7 +346,8 @@ public class MazePanel extends JPanel {
         // Only server-supplied positions are drawn; the two-player contract identifies the other route.
 
         boolean sharedTile = false;
-        for (int[] m : mates.values()) {
+        for (var mate : mates.entrySet()) {
+            int[] m = mate.getValue();
             int dr = m[0] - myRow + RADIUS;
             int dc = m[1] - myCol + RADIUS;
             if (hasView && dr >= 0 && dr < SIZE && dc >= 0 && dc < SIZE
@@ -216,12 +356,32 @@ public class MazePanel extends JPanel {
                 sharedTile |= overlap;
                 int otherTeam = 1 - myTeam;
                 PlayerSpriteRenderer.paint(g, otherTeam, dc * TILE, dr * TILE, TILE,
-                        overlap ? (otherTeam == 0 ? -1 : 1) : 0);
+                        overlap ? (otherTeam == 0 ? -1 : 1) : 0, teammateFacing(mate.getKey()),
+                        mateWalk.containsKey(mate.getKey())
+                                ? mateWalk.get(mate.getKey()).frame(System.nanoTime()) : -1);
             }
         }
         if (hasView && TileType.kind(view[RADIUS][RADIUS]) != TileType.WALL) {
             PlayerSpriteRenderer.paint(g, myTeam, RADIUS * TILE, RADIUS * TILE, TILE,
-                    sharedTile ? (myTeam == 0 ? -1 : 1) : 0);
+                    sharedTile ? (myTeam == 0 ? -1 : 1) : 0, facing, walk.frame(System.nanoTime()));
+        }
+        // Draw held keys last, so the character cannot hide them. Clip to the maze viewport.
+
+        Graphics2D floating = (Graphics2D) g.create();
+        try {
+            floating.clip(new Rectangle2D.Double(0, 0, SIZE * TILE, SIZE * TILE));
+            for (int row = 0; row < SIZE; row++) for (int col = 0; col < SIZE; col++) {
+                if (TileType.kind(view[row][col]) == TileType.KEY && playerOnTile(row, col)
+                        && !keyEffect.covers(myRow + row - RADIUS,
+                        myCol + col - RADIUS, System.nanoTime())) {
+                    MazeObjectRenderer.paintFloatingKey(floating, (col + 0.25) * TILE,
+                            (row - 0.19) * TILE, TILE * 0.5);
+                }
+            }
+            keyEffect.paint(floating, myRow - RADIUS, myCol - RADIUS,
+                    SIZE, SIZE, TILE, System.nanoTime());
+        } finally {
+            floating.dispose();
         }
         for (int row = 0; row < SIZE; row++) for (int col = 0; col < SIZE; col++) {
             String label = labelFor(view[row][col]);

@@ -11,7 +11,22 @@ final class PlayerAssets {
     record Sprite(BufferedImage image, int left, int top, int width, int height) {}
     private static final Sprite[] PLAYERS = {load("player-a-blue.png"), load("player-b-crimson.png")};
 
+    private static final Sprite[][] DIRECTIONS = {
+        loadDirections("player-a-directions.png"), loadDirections("player-b-directions.png")
+    };
+
     private PlayerAssets() {}
+
+    static Sprite forTeam(int team, PlayerFacing facing) {
+        if (team < 0 || team >= DIRECTIONS.length) throw new IllegalArgumentException("Unknown route");
+        return DIRECTIONS[team][facing.cell];
+    }
+
+    private static Sprite[] loadDirections(String filename) {
+        Sprite[] sprites = new Sprite[4];
+        for (int cell = 0; cell < sprites.length; cell++) sprites[cell] = load(filename, cell);
+        return sprites;
+    }
 
     static Sprite forTeam(int team) {
         if (team < 0 || team >= PLAYERS.length) throw new IllegalArgumentException("Unknown route");
@@ -19,12 +34,23 @@ final class PlayerAssets {
     }
 
     private static Sprite load(String filename) {
+        return load(filename, -1);
+    }
+
+    private static Sprite load(String filename, int cell) {
         String path = "/sprites/players/" + filename;
         try (var stream = PlayerAssets.class.getResourceAsStream(path)) {
             if (stream == null) throw new IllegalStateException("Missing player sprite: " + path);
             BufferedImage image = ImageIO.read(stream);
             if (image == null || !image.getColorModel().hasAlpha()) {
                 throw new IllegalStateException("Player sprite must be transparent PNG: " + path);
+            }
+            if (cell >= 0) {
+                if (image.getWidth() % 4 != 0) {
+                    throw new IllegalStateException("Directional strip requires four equal cells: " + path);
+                }
+                int width = image.getWidth() / 4;
+                image = image.getSubimage(cell * width, 0, width, image.getHeight());
             }
             int left = image.getWidth(), top = image.getHeight(), right = -1, bottom = -1;
             for (int y = 0; y < image.getHeight(); y++) for (int x = 0; x < image.getWidth(); x++) {
@@ -42,7 +68,7 @@ final class PlayerAssets {
 
     // Prefilter large transparent artwork once, avoiding noisy edges when reduced to tile size.
 
-    private static BufferedImage prepare(BufferedImage source, int left, int top, int width, int height) {
+    static BufferedImage prepare(BufferedImage source, int left, int top, int width, int height) {
         BufferedImage current = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB_PRE);
         Graphics2D graphics = current.createGraphics();
         graphics.drawImage(source, 0, 0, width, height, left, top, left + width, top + height, null);
@@ -59,6 +85,6 @@ final class PlayerAssets {
             graphics.dispose();
             current = next;
         }
-        return current;
+        return CharacterLighting.prepare(current);
     }
 }

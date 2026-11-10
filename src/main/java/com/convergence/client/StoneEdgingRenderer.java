@@ -61,8 +61,7 @@ final class StoneEdgingRenderer {
 
     private static boolean sand(char[][] view, int row, int col) {
         if (!known(view, row, col)) return false;
-        char kind = TileType.kind(view[row][col]);
-        return kind == TileType.PATH || kind == TileType.START_A || kind == TileType.START_B;
+        return EnvironmentTileRenderer.sand(view[row][col]);
     }
 
     private static boolean known(char[][] view, int row, int col) {

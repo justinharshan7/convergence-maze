@@ -20,10 +20,10 @@ public class PlayerSpriteRendererTest {
         int count = 0;
         for (int y = 175; y < 232; y++) for (int x = left; x < left + 40; x++) {
             Color colour = new Color(image.getRGB(x, y));
-            if (blue ? colour.getBlue() > colour.getRed() * 1.2 && colour.getBlue() > colour.getGreen()
+            if (blue ? colour.getBlue() > colour.getRed() * 1.03
+                    && colour.getBlue() > colour.getGreen() * 1.02
                     : colour.getRed() > colour.getGreen() * 1.5
-                    && colour.getRed() > colour.getBlue() * 1.4
-                    && colour.getBlue() > colour.getGreen() * 0.8) count++;
+                    && colour.getRed() > colour.getBlue() * 1.4) count++;
         }
         return count;
     }
@@ -67,7 +67,7 @@ public class PlayerSpriteRendererTest {
         });
     }
 
-    @Test public void spritesStayInTileAndOccupiedKeyLabelsRemainReadable() throws Exception {
+    @Test public void spritesStayInTileAndOccupiedKeysHaveNoNumberBadge() throws Exception {
         BufferedImage image = new BufferedImage(240, 240, BufferedImage.TYPE_INT_ARGB);
         Graphics2D graphics = image.createGraphics();
         PlayerSpriteRenderer.paint(graphics, 0, 80, 80, 80, 0); graphics.dispose();
@@ -82,7 +82,7 @@ public class PlayerSpriteRendererTest {
             for (int y = 162; y < 180; y++) for (int x = 163; x < 190; x++) {
                 if (key.getRGB(x, y) == Color.BLACK.getRGB()) letters++;
             }
-            assertTrue("K1 badge remains visible above sprite", letters > 5);
+            assertEquals("No K1 badge above the player", 0, letters);
         });
     }
 }

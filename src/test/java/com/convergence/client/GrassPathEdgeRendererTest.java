@@ -66,7 +66,11 @@ public class GrassPathEdgeRendererTest {
         }
         for (char object : "123456789abcdefHTF".toCharArray()) {
             BufferedImage objectView = paint(view("###", "#" + object + "#", "###"), 0, 0, 80);
-            for (int pixel : pixels(objectView)) assertEquals(0, pixel);
+            if (EnvironmentTileRenderer.sand(object)) {
+                assertArrayEquals(pixels(effects), pixels(objectView));
+            } else {
+                for (int pixel : pixels(objectView)) assertEquals(0, pixel);
+            }
         }
     }
 
@@ -113,8 +117,8 @@ public class GrassPathEdgeRendererTest {
                 int depth = 0;
                 for (int y = 0; y < size / 4; y++) {
                     Color colour = new Color(effects.getRGB(x, size + y), true);
-                    if (colour.getAlpha() > 0 && colour.getGreen() > colour.getRed()
-                            && colour.getGreen() > 70) depth = y + 1;
+                    if (colour.getAlpha() > 0 && colour.getGreen() > colour.getRed() * 1.2
+                            && colour.getGreen() > colour.getBlue() * 1.1) depth = y + 1;
                 }
                 assertTrue("Narrow fringe", depth <= Math.ceil(size * 0.06));
                 depths.add(depth);

@@ -1,0 +1,17 @@
+{
+  "method": "Built-in imagegen guided by approved Dark Ruined Garden board",
+  "textures": {
+    "dark-stone-path.png": "Seamless charcoal cracked paving, warm worn highlights, no props",
+    "deep-green-grass.png": "Seamless deep forest green foliage, low contrast"
+  },
+  "strip": {
+    "file": "buried-garden-strip.png",
+    "cells": [
+      "partially buried skull and grass",
+      "partially buried ribs and grass",
+      "sinister pumpkin with muted amber glow"
+    ],
+    "layout": "three equal horizontal cells with transparent margins"
+  },
+  "avatar": "Dark mustard-gold girl, four equal cells front/back/left-stride/right-stride, not yet selectable"
+}

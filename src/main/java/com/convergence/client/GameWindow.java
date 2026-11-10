@@ -86,18 +86,22 @@ public class GameWindow extends JFrame {
                 switch (e.getKeyCode()) {
                     case KeyEvent.VK_UP:
                     case KeyEvent.VK_W:
+                        mazePanel.face(PlayerFacing.UP);
                         network.send(Protocol.MOVE + " UP");
                         break;
                     case KeyEvent.VK_DOWN:
                     case KeyEvent.VK_S:
+                        mazePanel.face(PlayerFacing.DOWN);
                         network.send(Protocol.MOVE + " DOWN");
                         break;
                     case KeyEvent.VK_LEFT:
                     case KeyEvent.VK_A:
+                        mazePanel.face(PlayerFacing.LEFT);
                         network.send(Protocol.MOVE + " LEFT");
                         break;
                     case KeyEvent.VK_RIGHT:
                     case KeyEvent.VK_D:
+                        mazePanel.face(PlayerFacing.RIGHT);
                         network.send(Protocol.MOVE + " RIGHT");
                         break;
                     case KeyEvent.VK_E:
@@ -257,8 +261,14 @@ public class GameWindow extends JFrame {
                 break;
             case Protocol.KEY_FOUND:
             case Protocol.GATE_OPEN:
-                SwingUtilities.invokeLater(() -> notifications.addMessage("[game] " +
-                        (p[0].equals(Protocol.KEY_FOUND) ? "Collected key " : "Opened gate ") + p[2] + "."));
+                SwingUtilities.invokeLater(() -> {
+                    if (p[0].equals(Protocol.KEY_FOUND)) {
+                        mazePanel.keyCollected(Integer.parseInt(p[1]), Integer.parseInt(p[2]));
+                    }
+                    notifications.addMessage("[game] "
+                            + (p[0].equals(Protocol.KEY_FOUND) ? "Collected key " : "Opened gate ")
+                            + p[2] + ".");
+                });
                 break;
             case Protocol.WELCOME: {
                 myId = Integer.parseInt(p[1]);
@@ -289,7 +299,7 @@ public class GameWindow extends JFrame {
                 break;
             }
             case Protocol.HIDE_PLAYERS:
-                SwingUtilities.invokeLater(mazePanel::clearPlayers);
+                SwingUtilities.invokeLater(mazePanel::beginPlayerRefresh);
                 break;
             case Protocol.TIME: {
                 String text = "Time: " + formatTime(Integer.parseInt(p[1]));
@@ -301,7 +311,10 @@ public class GameWindow extends JFrame {
                 String text = id == myId
                         ? "[game] You stepped on a trap! Back to the choice block. -1:00"
                         : "[game] The other player stepped on a trap and went back to the choice block. -1:00";
-                SwingUtilities.invokeLater(() -> notifications.addMessage(text));
+                SwingUtilities.invokeLater(() -> {
+                    if (id == myId) mazePanel.stopMotion();
+                    notifications.addMessage(text);
+                });
                 break;
             }
             case Protocol.CHAT: {
@@ -312,6 +325,7 @@ public class GameWindow extends JFrame {
             case Protocol.LOSE:
                 SwingUtilities.invokeLater(() -> {
                     closeQuestion();
+                    mazePanel.stopMotion();
                     notifications.addMessage("[game] Time is up. Both players lose.");
                 });
                 break;
