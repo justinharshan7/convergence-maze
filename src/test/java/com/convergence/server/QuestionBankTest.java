@@ -129,4 +129,21 @@ public class QuestionBankTest {
             assertEquals(50, prompts.size());
         } finally { pool.shutdownNow(); }
     }
+
+    @Test public void hintContentCoversKeysAndFinalsAndPreservesLegacyLoads() throws Exception {
+        QuestionBank bank = loaded();
+        for (var category : List.of(KEY, FINAL)) for (var question : bank.questions(category)) {
+            String hint = bank.hint(question);
+            assertFalse(question.text, hint.isBlank());
+            assertFalse(hint.contains("\n"));
+            assertFalse(hint.equalsIgnoreCase(question.answer));
+            assertSame(question, bank.questions(category).stream()
+                    .filter(q -> q.text.equals(question.text)).findFirst().orElseThrow());
+        }
+        for (var question : bank.questions(CLUE)) assertEquals("", bank.hint(question));
+        bank.load(input("Legacy question?|answer"));
+        assertEquals("", bank.hint(bank.random()));
+        bank.load();
+        assertFalse(bank.hint(bank.random()).isBlank());
+    }
 }

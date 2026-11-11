@@ -25,6 +25,7 @@ public class NetworkClient {
     public void connect(String host, Consumer<String> onMessage, Runnable onDisconnect)
             throws IOException {
         Socket socket = new Socket(host, Protocol.PORT);
+        socket.setTcpNoDelay(true);
         out = new PrintWriter(socket.getOutputStream(), true);
         BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
         Thread t = new Thread(() -> {

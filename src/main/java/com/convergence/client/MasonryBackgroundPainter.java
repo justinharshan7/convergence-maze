@@ -1,15 +1,14 @@
 package com.convergence.client;
 
-import java.awt.Graphics2D;
-import java.awt.Rectangle;
+import java.awt.*;
 import java.awt.geom.Area;
 import java.awt.geom.Rectangle2D;
 
-/** OWNER: Harshan. Decorative masonry outside the viewport; never map data or collision. */
+/** Decorative overgrown margins outside the unchanged playable square. */
 final class MasonryBackgroundPainter {
     private MasonryBackgroundPainter() {}
 
-    // Clip out the exact existing maze square rather than making room for decoration.
+    // Clip every decoration to the margins; never cover or shrink the maze.
 
     static void paint(Graphics2D graphics, int width, int height, Rectangle2D mazeSquare) {
         Area margins = new Area(new Rectangle(0, 0, width, height));
@@ -18,8 +17,13 @@ final class MasonryBackgroundPainter {
         Graphics2D stone = (Graphics2D) graphics.create();
         try {
             stone.clip(margins);
-            EnvironmentTextures.paint(stone, EnvironmentTextures.Material.SIDE_BRICK,
-                    new Rectangle2D.Double(0, 0, 344, 344), new Rectangle(0, 0, width, height));
+            stone.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                    RenderingHints.VALUE_ANTIALIAS_ON);
+            EnvironmentTextures.paint(stone, EnvironmentTextures.Material.GRASS,
+                    new Rectangle2D.Double(0, 0, 320, 320), margins);
+            stone.setColor(new Color(3, 14, 9, 105));
+            stone.fill(margins);
+            GardenFramePainter.paint(stone, width, height, mazeSquare);
         } finally {
             stone.dispose();
         }

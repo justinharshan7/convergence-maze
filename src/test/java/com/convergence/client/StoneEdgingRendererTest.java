@@ -57,7 +57,12 @@ public class StoneEdgingRendererTest {
         }
         for (char object : "123456789abcdefHTF".toCharArray()) {
             BufferedImage image = paint(view("###", "#" + object + "#", "###"), 0, 0, 80);
-            for (int pixel : pixels(image)) assertEquals(0, pixel);
+            if (EnvironmentTileRenderer.sand(object)) {
+                assertArrayEquals(pixels(paint(view("###", "#.#", "###"), 0, 0, 80)),
+                        pixels(image));
+            } else {
+                for (int pixel : pixels(image)) assertEquals(0, pixel);
+            }
         }
     }
 

@@ -10,8 +10,9 @@ import static org.junit.Assert.*;
 public class MasonryBackgroundPainterTest {
     private boolean isSand(int rgb) {
         Color colour = new Color(rgb);
-        return colour.getRed() > 170 && colour.getRed() > colour.getGreen()
-                && colour.getGreen() > colour.getBlue();
+        return Math.abs(colour.getRed() - colour.getGreen()) < 18
+                && Math.abs(colour.getGreen() - colour.getBlue()) < 18
+                && colour.getRed() < 155;
     }
 
     @Test public void painterLeavesMazeSquareAndCallerGraphicsUntouched() {
@@ -48,8 +49,10 @@ public class MasonryBackgroundPainterTest {
                 assertTrue(isSand(image.getRGB(left + 1, top + 1)));
                 assertTrue(isSand(image.getRGB(left + side - 2, top + side - 2)));
                 assertTrue(isSand(image.getRGB(left + side / 10, top + side / 10)));
-                if (left > 0) assertFalse(isSand(image.getRGB(20, size[1] / 2)));
-                if (top > 0) assertFalse(isSand(image.getRGB(size[0] / 2, 20)));
+                if (left > 0) assertNotEquals(image.getRGB(left + side / 10, top + side / 10),
+                        image.getRGB(20, size[1] / 2));
+                if (top > 0) assertNotEquals(image.getRGB(left + side / 10, top + side / 10),
+                        image.getRGB(size[0] / 2, 20));
             }
         });
     }

@@ -6,6 +6,9 @@ public class Player {
     public final String name;
     public final int team;
     public int row, col;
+    public int offsetX, offsetY; // Relative to this cell's centre, in POSITION_UNITS.
+    public String facing = "DOWN";
+    public long motionVersion;
 
     public Player(int id, String name, int team, int row, int col) {
         this.id = id;

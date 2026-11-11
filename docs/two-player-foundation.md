@@ -973,3 +973,231 @@ The tests do not prove Swing visual interaction, Windows LAN connectivity, or fu
 question/lifecycle/reconnect behavior. Test the UI locally in IntelliJ and run the LAN
 check on two laptops before the demonstration. JUnit 4.13.2 is test-only; the running
 game has no new third-party dependency.
+
+
+## Dark garden visual milestone
+
+### Environment and frame
+
+Dark charcoal paving and deep-green grass replace the earlier sand/bright grass palette.
+The legacy SAND material identifier now loads dark paving. Buried bones/skulls and
+pumpkins decorate only visible blocked grass; decoration has no gameplay effect.
+Dark textured stone margins, winding vines with mixed-size leaves and sparse seeded
+webs frame the unchanged largest-fit maze square. Placement is stable across redraws.
+No extra terrain, hidden tiles, map coordinates or collision rules are introduced.
+
+### Characters and walking
+
+Blue/crimson avatars use approved elevated painterly four-direction artwork at 64%
+of tile height, with a common foot anchor, soft contact/cast shadows and side shading.
+Two cached frames animate confirmed adjacent VIEW/POS steps; side poses alternate a
+wide stride and narrow passing step. Idle resumes after 220 ms without another step.
+Direction-key input may turn the local character even when movement is blocked, but
+rejected moves do not start a new walking pulse. Trap tiles/returns, larger jumps and
+WIN/LOSE stop walking. Hidden partners are never drawn from retained animation history.
+The dark-gold girl has matching directional/walk assets ready; avatar selection and
+network avatar identity are still pending. Normal play retains blue/crimson routes.
+
+Existing messages lack movement-cause metadata: future one-tile non-trap teleports
+need an explicit snap hook coordinated with networking/reset/recovery. Full round
+reset must clear animation/history and confirmed-key effect state. No server or
+protocol files changed in this milestone. Wall-only partner turns are not transmitted.
+
+### Objects
+
+- Antique gold keys are smaller, with ground shadows. Standing on a key brings it
+  above the head; own-route KEY_FOUND starts an 850 ms rise/sparkle/fade effect once.
+  Wrong answers and cancellation never collect or animate a reward.
+- Clue/choice checkpoints use gold borders over path material; K/C/G/F number badges
+  are hidden, while authoritative IDs and numbered hints remain unchanged.
+- Steel route gates face their visible corridor with stone supports on known grass
+  banks. Horizontal passages use a 75-degree plan angle. Unlocked gate views become
+  floor. The final gate is gold, with a static open pose at progress 3/3.
+- Traps use a recessed stone spike pit over path ground instead of red/T placeholders.
+  The existing server checkpoint return and shared 60-second deduction are unchanged.
+- The existing progress jar stays near F. The reddish-purple elixir redesign,
+  filling animation and gate-opening animation remain planned.
+
+### Verification and remaining integration
+
+Maven offline verify passed 122 tests, with zero failures/errors/skips. Rendering checks
+cover clipping, foot anchoring, privacy, walking timing, distinct side-leg silhouettes,
+trap bounds and existing gameplay/socket regressions. Installed asset/game previews
+were rendered and inspected. User approved the garden/frame appearance and trap design;
+front/back walking was reported working. Revised side walking still needs live testing.
+No new live Swing results are claimed. Check all directions, stop/wall/checkpoint
+behaviour, traps, shared-centre separation, resizing, focus, chat and WIN/LOSE manually.
+
+Asset generation records are beside the image resources. Preview files, rejected
+samples and backups stay under ignored target/. No IDE settings or build output belong
+in the commit. Host/Join menus, avatar selection, Ready-triggered start, full reset and
+recovery remain future integration work, subject to the current teammate baseline.
+
+Planned menu flow: Main Menu -> Host Game or Join Game -> connected lobby with both
+players Ready -> Game -> Result. Host starts one server and connects its own player;
+Join accepts the host address. Main menu/result/restart flows are not implemented here.
+
+
+## Wizard question UI (local implementation; live checks pending)
+
+- A small, gently pulsing key hint uses only the current authoritative centre tile.
+  It hides while a question is open, on key collection, on leaving the key and after
+  WIN/LOSE. It passes mouse clicks through to preserve maze click-to-focus.
+- Pressing E keeps the existing INTERACT flow. Only the received server question
+  reveals the approved large wizard and a parchment question panel on the left.
+  The portrait and scroll are decoded/reduced once; a brief local dust entrance
+  runs on opening, not on every key-tile visit. No modal dialog or gameplay pause.
+- On wide windows the left column uses existing decorative wall space, retaining
+  maze bounds. Smaller windows reserve a column beside the maze, which then fits
+  the remaining space; parchment can scroll vertically. Server visibility is still 5x5.
+- Key/clue/finale messages, free key retries, one-use neutral clues, shared finale
+  progress, cancellation and movement-focus restoration reuse existing actions.
+- Notifications and Team Chat use matching teal/gold frames, serif text and themed
+  scrollbars. Histories, adjustable divider, 220-pixel sidebar width, Send/Enter and
+  independent scroll-follow behaviour remain in place.
+- UI files separate cached artwork (WizardAssets), portrait entrance (WizardPortrait),
+  scroll painting (ParchmentPanel), controls (QuestionPanel/AnswerField), positioning
+  (WizardPlayArea), key hint (InteractionPrompt) and sidebar frame (DungeonSectionBorder).
+- No server/protocol/game-state or map edits. Menus, avatar selection, recovery and
+  full reset remain separate milestones. Round reset must clear wizard/prompt end state.
+- Manual checks: enter a key tile, press E, read/answer/retry/cancel, move away,
+  test clues/finale and WIN/LOSE; resize wide/narrow; use chat, divider and scrollbars;
+  verify Tab/Enter and clicking the maze restores movement focus. No live Swing
+  results are claimed. Generated asset records are in sprites/ui/generation-prompts.json.
+
+Wizard UI verification: full offline Maven verify passed 126 tests, no failures/errors/skips;
+wide and narrow offscreen previews were inspected and text spacing refined.
+Live keyboard/visual acceptance remains pending; changes are not committed or pushed.
+
+
+### Wizard readability and feedback refinement
+
+- Key hint uses brighter, nearly steady sans-serif lettering. Questions use wrapped,
+  dark 17-point sans-serif text on parchment with one vertical scrollbar.
+- The parchment overlaps the wizard base to remove the visible gap. Transparent
+  overlapping components disable optimized sibling painting; the viewport uses
+  simple scrolling to avoid copying stale background pixels over artwork.
+- Server-confirmed key/finale answers show a pleased wizard and "Correct! Well done."
+  Wrong key/finale answers show a stern wizard and "Wrong - try again."
+  Clues always retain a neutral portrait and "Clue submitted." No correctness is inferred.
+- Completed key/clue feedback remains for 1.6 seconds; a new question cancels that
+  pending close. Answer controls are disabled during completion feedback.
+- Reaction PNGs are generated separately from the approved portrait using built-in
+  imagegen; source names and the expression-edit prompt are recorded with UI assets.
+- Development shortcuts remain server-only and default-off. Use `--dev-shortcuts`
+  (with the hyphen) on GameServer, then enter `qqq` into the normal answer field.
+  The launch flag does not control client artwork or layout.
+- Manual checks still needed: repeated wrong/correct answers, scrolling a long question,
+  resizing/repainting while moving, clue neutrality and both finale displays.
+
+
+### Optional question hints and checkpoint reminders
+
+- The parchment offers **Need a hint?** for KEY and FINAL questions. One short hint
+  appears only when requested, without collecting keys, consuming clues, advancing
+  final progress or deducting time. The normal countdown continues.
+- QuestionBank loads `question-hints.txt`: `exact prompt|guidance`. All current 50 KEY
+  and 10 FINAL prompts have guidance. `questions.txt`, category pools, constructors,
+  answer checking and selection APIs retain their existing format and behavior.
+  New or reworded prompts need matching hint entries; otherwise the server reports
+  that guidance is unavailable. Custom stream-loaded banks can omit hints.
+- Shared interface addition: `REQUEST_HINT <active-id>` -> requester-only
+  `QUESTION_HINT <active-id> <guidance>`. Server validates player/session, position,
+  active token, availability and finale eligibility. Repeated requests are stable.
+  Rejections use existing INTERACTION statuses. CLUE is deliberately excluded.
+  Clients ignore hints for closed/replaced questions. Rebuild client/server together;
+  networking and question-service owners should preserve these contracts.
+- A blocked checkpoint movement produces requester-only
+  `INTERACTION - CHECKPOINT_WAIT <action>`. It explains whether the player must
+  answer their clue, await their partner's direction, or both. One notice per unmet
+  state avoids held-key flooding, preserves the open question and leaves chat usable.
+- Route gates now use near-black iron, cold highlights, pointed bars and dim reddish
+  lock details with darker supports. The golden final gate remains distinct.
+- Manual checks remain: hints for keys/finale, stale responses, longer parchment
+  content while resizing, the three checkpoint reminders, gate visibility and focus.
+
+
+### Server-authoritative free movement (working branch)
+
+- Modern clients hold WASD/arrows to request small steps every 50 ms. Opposite and
+  perpendicular keys select the most recently pressed direction; there is no diagonal
+  speed bonus. Releasing keys, typing, opening questions, losing focus, disconnecting
+  or receiving WIN/LOSE stops input. The server has no continuing movement intent.
+- Positions retain map row/column plus signed fixed-point offsets from the cell centre.
+  1000 units equal one tile; each accepted request moves up to 120 units. The server rejects
+  requests closer than 45 ms apart. Clients never send target coordinates or speed.
+- A 160-unit foot collision radius blocks grass, route boundaries and closed gates.
+  Keys/clues remain numbered interaction areas; E works while inside the current area.
+  Moving within it preserves the pending question; leaving invalidates it. An unreleased
+  clue checkpoint centres and holds the player until both existing requirements are met.
+- Trap entry is handled once on the server, deducting one minute and snapping back to
+  the choice centre. Position-only restart also clears offsets. Existing answer rules,
+  hints, gates, shared finale, chat and timer remain authoritative.
+- Protocol addition: `STEP <UP|DOWN|LEFT|RIGHT|STOP>`; STOP selects free mode and
+  acknowledges the position. `MOTION <id> <row> <col> <offsetX> <offsetY> <facing>
+  <version> <STEP|SNAP|HOLD>` sends a monotonic authoritative revision. Modern clients
+  ignore stale revisions and interpolate only confirmed nearby positions. SNAP never
+  walks across the map. Old MOVE remains a compatibility path for legacy clients/tests;
+  once a player selects STEP, the handler rejects MOVE for that player.
+- The server sends unchanged route-filtered 5x5 VIEW data on cell changes, never extra
+  tiles for rendering. A closer four-tile camera uses the outer received tiles as a
+  movement buffer, with a fixed decorative vine rim. Partner MOTION follows the same shared-centre filter as
+  POS; unjoined sockets receive no positions. No terrain is generated or resized.
+- Networking/recovery integration must preserve offsets, facing and motion revisions,
+  send a SNAP with the authoritative VIEW on restore/reset, and disable input while
+  paused. This change does not implement heartbeat recovery, Ready or full round reset.
+- Rebuild server and both clients together. Manual checks remain: free movement across
+  both paths, wall/gate corners, checkpoint wait states, traps, keys/clues and finale,
+  typing/focus/Alt-Tab, resize/camera pans and two-laptop latency. Automated checks do
+  not establish live Swing smoothness or LAN performance.
+
+
+### Walking speed and camera refinement
+
+- Normal walking is now 2.4 tiles/second (120 units per 50 ms request), up from 1.6.
+  Wall contact clamps the final small step to the collision boundary.
+- The camera follows the same interpolated confirmed world position as the character.
+  Duplicate actor targets do not restart interpolation; STOP settles with HOLD instead
+  of a teleport SNAP.
+- Environment artwork is cached at the actual viewport resolution and rebuilt only
+  for a new VIEW or resize. Actors/objects remain dynamic. No extra map tiles are cached.
+- Frame shadows stay fixed to the viewport edge. Both game sockets enable
+  TCP_NODELAY for small input updates. No camera translation exposes black strips.
+- Live checks still needed: walking pace, background stability, stopping, corners,
+  resize/camera fog strips and performance on two laptops.
+
+
+### Smooth camera and bounded view buffer
+
+The earlier fixed-frame workaround removed black bands but caused one-tile camera jumps.
+Free movement now renders a closer four-tile span inside the same largest-fit square.
+The server still sends exactly 5x5 route-filtered tiles; the outer strip supplies the
+camera buffer. A fixed dark-green vine rim covers 0.16 tile on each edge. Camera limits
+keep every pixel inside that rim within the current authorised view, even during delayed
+updates. There is no extra map request, historical terrain cache or inferred terrain.
+
+Camera translation and actor drawing use the same interpolated world position. Changing
+the VIEW origin by one cell therefore cancels the corresponding local-coordinate shift;
+normal cell crossings do not recenter the camera by a full tile. Traps and restart snaps
+remain immediate. Legacy tile clients keep their existing presentation.
+
+Live checks remain: walking across several cells on both axes, immediate reversals,
+stopping, traps, resizing, question controls, focus and two-laptop latency. Automated
+geometry/image checks do not establish live frame rate or network smoothness.
+
+### Overgrown viewport surround
+
+The visible stone rim and broad masonry margins are replaced by deep-green garden
+texture and winding vines. The narrow opaque foliage edge still covers the camera
+buffer; mixed leaves soften its outline. Decorations remain screen-anchored and
+contain no map information. Existing sparse webs are retained in the outer margins.
+
+### Free-movement milestone verification
+
+- [x] Maven offline verify: 150 tests passed; zero failures, errors or skips.
+- [x] User reported that the updated movement and presentation work fine.
+- [ ] Detailed individual manual scenarios and two-laptop latency checks remain unverified.
+
+This general live confirmation does not mark every manual checklist item as complete.
+Rebuild server and clients together for STEP/MOTION. Recovery integration must preserve
+fractional offsets, facing and revisions; Ready, full reset and recovery remain separate work.

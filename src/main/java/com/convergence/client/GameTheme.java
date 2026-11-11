@@ -10,8 +10,8 @@ import java.awt.event.FocusEvent;
 
 /** OWNER: Harshan. Client-only dungeon palette and styles; no gameplay or layout rules. */
 final class GameTheme {
-    static final Color SURFACE = new Color(35, 30, 29);
-    static final Color FIELD = new Color(24, 22, 23);
+    static final Color SURFACE = new Color(18, 30, 30);
+    static final Color FIELD = new Color(12, 25, 27);
     static final Color TEXT = new Color(242, 231, 208);
     static final Color MUTED = new Color(158, 151, 140);
     static final Color GOLD = new Color(193, 155, 83);
@@ -30,10 +30,7 @@ final class GameTheme {
 
     static void section(JPanel panel, String title) {
         surface(panel);
-        panel.setBorder(BorderFactory.createTitledBorder(
-                BorderFactory.createLineBorder(EDGE), title,
-                javax.swing.border.TitledBorder.LEADING,
-                javax.swing.border.TitledBorder.TOP, panel.getFont().deriveFont(Font.BOLD), GOLD));
+        panel.setBorder(new DungeonSectionBorder(title));
     }
 
     static void text(JTextComponent text) {
@@ -72,6 +69,28 @@ final class GameTheme {
                 scroll.getHorizontalScrollBar()}) {
             bar.setBackground(SURFACE);
             bar.setForeground(GOLD);
+            bar.setUI(new javax.swing.plaf.basic.BasicScrollBarUI() {
+                @Override protected void configureScrollBarColors() {
+                    thumbColor = EDGE;
+                    trackColor = FIELD;
+                    thumbHighlightColor = GOLD;
+                    thumbDarkShadowColor = SURFACE;
+                    thumbLightShadowColor = EDGE;
+                }
+
+                @Override protected JButton createDecreaseButton(int orientation) {
+                    return arrow(orientation);
+                }
+
+                @Override protected JButton createIncreaseButton(int orientation) {
+                    return arrow(orientation);
+                }
+
+                private JButton arrow(int orientation) {
+                    return new javax.swing.plaf.basic.BasicArrowButton(
+                            orientation, SURFACE, EDGE, GOLD, FIELD);
+                }
+            });
         }
     }
 

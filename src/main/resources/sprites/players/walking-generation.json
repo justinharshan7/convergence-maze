@@ -1,0 +1,19 @@
+{
+  "tool": "built-in imagegen",
+  "sources": {
+    "player-a-walk.png": "exec-e56d7a4b-f08c-40d0-b040-236dfd140974.png",
+    "player-b-walk.png": "exec-20702b94-11c6-49f8-b1eb-c9685929e141.png",
+    "player-girl-gold-walk.png": "exec-03a696ce-1ef0-44ba-844d-673788e0dfa8.png"
+  },
+  "layout": "4 columns DOWN UP LEFT RIGHT; 2 rows opposing left/right leading-leg frames",
+  "prompt_spec": "Exact approved elevated painterly identities, 40-degree downward camera, fixed scale and baseline, small opposing leg/arm strides, transparent background, no scenery or ground shadows. Blue identity reference and blue walk layout reference used for crimson/gold.",
+  "status": "Blue/crimson wired to existing route renderer. Girl walking asset cached/validated for future avatar selection; selection/network identity not implemented.",
+  "side_walk_revision": {
+    "sources": {
+      "player-a-walk.png": "exec-05e16213-2af2-4aa5-8b6f-4c8199c2d9a7.png",
+      "player-b-walk.png": "exec-69cde0d3-83ef-406e-ac83-d8e5ca984484.png",
+      "player-girl-gold-walk.png": "exec-b20b3fb5-0768-413b-b060-96ee45f570c7.png"
+    },
+    "prompt_spec": "Keep front/back and top-row wide side strides. Replace bottom-row side legs with narrow passing step, supporting boot under hips and other knee bent with boot alongside calf. Same camera, scale and baseline; transparent background."
+  }
+}

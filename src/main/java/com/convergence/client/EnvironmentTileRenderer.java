@@ -9,12 +9,23 @@ import java.awt.geom.Rectangle2D;
 final class EnvironmentTileRenderer {
     private EnvironmentTileRenderer() {}
 
+    // Object decorations share the same ground material as ordinary paths.
+
+    static boolean sand(char tile) {
+        char kind = TileType.kind(tile);
+        return kind == TileType.PATH || kind == TileType.START_A
+                || kind == TileType.START_B || kind == TileType.KEY
+                || kind == TileType.CLUE || kind == TileType.CHOICE
+                || kind == TileType.GATE || kind == TileType.FINAL_PUZZLE
+                || kind == TileType.TRAP;
+    }
+
     static boolean paint(Graphics2D graphics, char[][] view, int row, int col,
                          int worldRow, int worldCol, int size) {
         char kind = TileType.kind(view[row][col]);
         boolean wall = kind == TileType.WALL;
         if (!wall && kind != TileType.PATH
-                && kind != TileType.START_A && kind != TileType.START_B) return false;
+                && !sand(view[row][col])) return false;
         int x = col * size, y = row * size;
         Rectangle area = new Rectangle(x, y, size, size);
         Rectangle2D anchor = new Rectangle2D.Double(x - worldCol * (double) size,

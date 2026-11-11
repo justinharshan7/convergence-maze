@@ -82,23 +82,25 @@ public class EnvironmentTextureTest {
             BufferedImage untouched = new BufferedImage(400, 400, BufferedImage.TYPE_INT_RGB);
             Graphics2D graphics = untouched.createGraphics();
             for (int row = 0; row < 2; row++) for (int col = 0; col < 5; col++) {
-                assertFalse(EnvironmentTileRenderer.paint(graphics, objects, row, col, row, col, 80));
+                boolean ground = EnvironmentTileRenderer.sand(objects[row][col]);
+                assertEquals(ground,
+                        EnvironmentTileRenderer.paint(graphics, objects, row, col, row, col, 80));
             }
             graphics.dispose();
-            assertEquals(0xff000000, untouched.getRGB(5, 5));
+            assertNotEquals(0xff000000, untouched.getRGB(40, 40));
             MazePanel maze = new MazePanel();
             maze.setView(2, 3, "123ab/defTF/..H../.A.B./#####");
             maze.setSize(400, 400);
             BufferedImage painted = new BufferedImage(400, 400, BufferedImage.TYPE_INT_RGB);
             graphics = painted.createGraphics(); maze.paint(graphics); graphics.dispose();
-            assertEquals(new Color(240, 190, 30).getRGB(), painted.getRGB(5, 5));
-            assertEquals(new Color(120, 150, 200).getRGB(), painted.getRGB(245, 5));
-            assertEquals(new Color(140, 70, 200).getRGB(), painted.getRGB(5, 85));
+            assertNotEquals(new Color(240, 190, 30).getRGB(), painted.getRGB(5, 5));
+            assertNotEquals(new Color(120, 150, 200).getRGB(), painted.getRGB(245, 5));
+            assertNotEquals(new Color(140, 70, 200).getRGB(), painted.getRGB(5, 85));
             int labelPixels = 0;
-            for (int y = 24; y < 56; y++) for (int x = 24; x < 56; x++) {
+            for (int y = 2; y < 20; y++) for (int x = 3; x < 30; x++) {
                 if (painted.getRGB(x, y) == Color.BLACK.getRGB()) labelPixels++;
             }
-            assertTrue("K1 label remains readable", labelPixels > 5);
+            assertEquals("No numbered key badge is painted", 0, labelPixels);
         });
     }
 }

@@ -14,9 +14,19 @@ public class Protocol {
 
     // ---- Client -> Server ----
     public static final String JOIN = "JOIN";           // JOIN <name>
+    // STEP sends only a direction, never a client-selected position. STOP selects free mode.
+    // MOTION <id> <row> <col> <offsetX> <offsetY> <facing> <version> <STEP|SNAP|HOLD>
+    // Offsets use GameConfig.POSITION_UNITS per tile; route privacy is unchanged.
+
+    public static final String STEP = "STEP";
+    public static final String MOTION = "MOTION";
     public static final String MOVE = "MOVE";           // MOVE <UP|DOWN|LEFT|RIGHT>
     public static final String INTERACT = "INTERACT";   // player pressed E on a key or clue
     public static final String ANSWER = "ANSWER";       // ANSWER <questionId> <text>  (key or clue answer)
+    // Optional question guidance; requester only. HINT remains the partner's route direction.
+
+    public static final String REQUEST_HINT = "REQUEST_HINT"; // REQUEST_HINT <active question ID>
+    public static final String QUESTION_HINT = "QUESTION_HINT"; // QUESTION_HINT <id> <guidance>
     public static final String CANCEL = "CANCEL";       // CANCEL <questionId>
     public static final String INTERACTION = "INTERACTION"; // <id-or-> <status> <message>; requester only
 
