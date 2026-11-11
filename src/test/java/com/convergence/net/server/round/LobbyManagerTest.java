@@ -37,22 +37,44 @@ public class LobbyManagerTest {
         assertFalse(lobby.markReady(1));
     }
 
-    @Test public void statusLineShowsConnectedReadyAndRequired() {
+    @Test public void stateShowsEachRoutesSeat() {
         SessionRegistry sessions = new SessionRegistry();
         LobbyManager lobby = new LobbyManager(sessions, 2);
-        assertEquals("LOBBY 0 0 2", lobby.statusLine());
-        sessions.register(1, 0, "A").attach(0);
+        assertEquals("LOBBY LOBBY EMPTY EMPTY - -", lobby.state(RoundPhase.LOBBY).toLine());
+        sessions.register(1, 0, "Alice").attach(0);
         lobby.markReady(1);
-        assertEquals("LOBBY 1 1 2", lobby.statusLine());
+        int b = sessions.register(2, 1, "Bob").attach(0);
+        assertEquals("LOBBY LOBBY READY CONNECTED Alice Bob", lobby.state(RoundPhase.LOBBY).toLine());
+        sessions.find(2).detach(b);
+        assertEquals("LOBBY PAUSED READY AWAY Alice Bob", lobby.state(RoundPhase.PAUSED).toLine());
         lobby.resetReadiness();
-        assertEquals("LOBBY 1 0 2", lobby.statusLine());
+        assertEquals("LOBBY LOBBY CONNECTED AWAY Alice Bob", lobby.state(RoundPhase.LOBBY).toLine());
+    }
+
+    @Test public void syncedCheckNeedsBothConnectedAndConfirmed() {
+        SessionRegistry sessions = new SessionRegistry();
+        LobbyManager lobby = new LobbyManager(sessions, 2);
+        sessions.register(1, 0, "A").attach(0);
+        PlayerSession b = sessions.register(2, 1, "B");
+        int g = b.attach(0);
+        assertTrue(lobby.everyoneConnectedAndSynced());
+        b.detach(g);
+        assertFalse(lobby.everyoneConnectedAndSynced());
+        b.reattach(0, null);
+        b.awaitSync();
+        assertFalse(lobby.everyoneConnectedAndSynced());
+        b.markSynced();
+        assertTrue(lobby.everyoneConnectedAndSynced());
     }
 
     @Test public void phasesAllowTheRightActions() {
         assertFalse(RoundPhase.LOBBY.allowsGameplay());
         assertTrue(RoundPhase.PLAYING.allowsGameplay());
+        assertFalse(RoundPhase.PAUSED.allowsGameplay());
+        assertFalse(RoundPhase.ENDED.allowsGameplay());
         assertTrue(RoundPhase.LOBBY.acceptsReady());
-        assertFalse(RoundPhase.PLAYING.acceptsReady());
+        assertFalse(RoundPhase.ENDED.acceptsReady());
+        assertFalse(RoundPhase.PAUSED.acceptsReady());
     }
 
     @Test(expected = IllegalArgumentException.class)

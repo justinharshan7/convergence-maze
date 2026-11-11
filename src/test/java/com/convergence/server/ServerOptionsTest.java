@@ -16,9 +16,17 @@ public class ServerOptionsTest {
         }
     }
 
+    @Test public void heartbeatTimeoutDefaultsToTenSecondsAndCanBeChanged() {
+        assertEquals(10, ServerOptions.parse(new String[]{}).heartbeatTimeoutSeconds());
+        assertEquals(new ServerOptions(0, true, 0),
+                ServerOptions.parse(new String[]{"0", "--heartbeat-timeout=0", "--dev-shortcuts"}));
+    }
+
     @Test public void unknownDuplicateAndInvalidOptionsFailRatherThanEnableSilently() {
         for (String[] args : new String[][]{{"--dev"}, {"--dev-shortcuts=true"},
-                {"--dev-shortcuts", "--dev-shortcuts"}, {"0", "5000"}, {"65536"}, {"-1"}}) {
+                {"--dev-shortcuts", "--dev-shortcuts"}, {"0", "5000"}, {"65536"}, {"-1"},
+                {"--heartbeat-timeout="}, {"--heartbeat-timeout=-5"},
+                {"--heartbeat-timeout=5", "--heartbeat-timeout=6"}}) {
             try { ServerOptions.parse(args); fail("Accepted invalid launch arguments"); }
             catch (IllegalArgumentException expected) { assertNotNull(expected.getMessage()); }
         }

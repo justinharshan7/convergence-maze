@@ -2,22 +2,22 @@ package com.convergence.net.server.round;
 
 /**
  * OWNER: Rathishan M. (networking).
- * STATE pattern (simple form): what the round is doing now decides what players may do.
+ * STATE pattern (simple form): the round's phase decides what players may do.
  *
- *   LOBBY --everyone Ready--> PLAYING
- *
- * Later features add: PLAYING <-> PAUSED (disconnect / reconnect) and
- * PLAYING -> FINISHED -> PLAYING (win or time up, then Ready again for a new round).
+ *   LOBBY --both connected + Ready--> PLAYING
+ *   PLAYING --a player drops--> PAUSED --both back + SYNCED--> PLAYING
+ *   PLAYING --WIN / LOSE--> ENDED      PAUSED --30 s expired--> ENDED (RECOVERY_FAILED)
+ *   ENDED --RETURN_LOBBY--> LOBBY  (fresh round, Ready cleared; never automatic)
  */
 public enum RoundPhase {
-    LOBBY,      // waiting for players to connect and press Ready
-    PLAYING,    // the round is running: move, answer, interact
-    PAUSED,     // feature 3: a player dropped, waiting for them
-    FINISHED;   // feature 4: won or lost, Ready starts a new round
+    LOBBY,     // waiting for two connected, Ready players
+    PLAYING,   // round running: movement, interactions, answers
+    PAUSED,    // a player dropped: everything waits, timer frozen
+    ENDED;     // won, lost or recovery failed: waiting for RETURN_LOBBY
 
-    /** MOVE, INTERACT and ANSWER are only allowed while playing. Chat is always allowed. */
+    /** STEP (direction), MOVE, INTERACT, ANSWER and REQUEST_HINT are allowed only while playing. */
     public boolean allowsGameplay() { return this == PLAYING; }
 
-    /** READY counts only before a round, or after one has finished. */
-    public boolean acceptsReady() { return this == LOBBY || this == FINISHED; }
+    /** READY counts only in the lobby. */
+    public boolean acceptsReady() { return this == LOBBY; }
 }

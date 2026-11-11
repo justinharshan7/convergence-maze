@@ -1,103 +1,84 @@
-# Networking layer (`com.convergence.net`)
+# Networking layer
 
-Owner: Rathishan M. (Server part). All code lives in its own package, so it does not
-conflict with `client/`, `common/`, `game/` or `server/`.
+Owner: Rathishan M. (Server part). New code lives in `com.convergence.net`; the only existing
+files changed are the Server-part files `GameServer`, `ClientHandler`, `ServerOptions`, `Lobby`
+and `client/NetworkClient`, plus shared test adjustments listed in [CONTRACT.md](CONTRACT.md) §6.
+Exact messages, phases, permissions and UI callbacks: **[CONTRACT.md](CONTRACT.md)**.
 
 ## Status
 
-| # | Feature | Status |
-|---|---|---|
-| 1 | Lobby + Ready → START | **Built and tested in `net/`. Not yet connected to the game** (see "Hook step") |
-| 2 | Safe connect + clear errors | Planned |
-| 3 | Pause on disconnect | Planned |
-| 4 | Round restart | Planned |
-| 5 | Heartbeat (PING/PONG) | Planned |
-| 6 | Reconnect with token | Planned |
-| 7 | LAN discovery (UDP) | Planned |
-| 8 | Admin console | Optional |
+| Task | Status |
+|---|---|
+| 1 Lobby/Ready backend | Done and wired into `GameServer`/`ClientHandler`: timer starts on `START` only |
+| 2 Host/Join backend | Done: `HostedServer`, LAN IP, connect timeout, `NetError` types (refused, timeout, unknown host, port in use, game full) |
+| 3 Heartbeat | Done: server PING every 3 s, 10 s silence closes; client read timeout; no UI involved |
+| 4 Disconnect and recovery | Done: shared pause, 30 s reservation, token reconnect, UNKNOWN/BUSY rejection, stale-connection guard, resume after SYNCED, RECOVERY_FAILED on expiry |
+| 5 State recovery | Done: restore batch from `GameState` public methods, route privacy kept |
+| 6 Round lifecycle | Done: `ROUND_END`, explicit `RETURN_LOBBY`, fresh round, Ready cleared; no automatic restart |
+| 7 Gameplay permissions | Done: STEP, MOVE, INTERACT, ANSWER, REQUEST_HINT gated; STOP, CANCEL, CHAT allowed |
+| 8 Hand-off | This file + CONTRACT.md |
+| UI (lobby screen, menus) | Harshan. Until then: `DevLobbyLauncher` |
 
-## Structure (feature 1)
+## Structure
 
 ```
 net/
-├── common/
-│   ├── NetConfig.java            ports, required players
-│   ├── NetProtocol.java          READY, LOBBY, START
-│   ├── NetMessage.java           one protocol line as an object (parse / format)
-│   ├── command/
-│   │   ├── MessageHandler.java   one handler per command
-│   │   └── CommandDispatcher.java
-│   └── thread/
-│       ├── StoppableThread.java  base Thread with a safe stop
-│       └── EventLoop.java        one thread runs all lobby/round events in order
-├── server/
-│   ├── GameServerPort.java       what net/ needs from GameServer (interface)
-│   ├── NetworkCoordinator.java   the one class GameServer/ClientHandler call
-│   ├── session/
-│   │   ├── PlayerSession.java    id, team, token, connected, ready
-│   │   └── SessionRegistry.java
-│   └── round/
-│       ├── RoundPhase.java       LOBBY, PLAYING (PAUSED, FINISHED later)
-│       └── LobbyManager.java     ready rules + LOBBY line
-└── client/
-    ├── ClientSession.java        reads LOBBY/START, sends READY
-    ├── NetEventListener.java     observer interface
-    └── ui/
-        └── NetStatusWindow.java  Ready button + lobby status
+├── common/            NetConfig, NetProtocol, NetMessage, LobbyState, RoundOutcome,
+│   │                  NetError, ConnectionException, LanAddress
+│   ├── command/       MessageHandler, CommandDispatcher        (Command pattern)
+│   └── thread/        StoppableThread, EventLoop               (Template Method, producer-consumer)
+├── server/            NetworkCoordinator (Facade), GameServerPort (interface GameServer implements)
+│   ├── session/       PlayerSession, SessionRegistry           (tokens, generations, presence)
+│   ├── round/         RoundPhase (State), LobbyManager, PauseController, ReconnectCountdown,
+│   │                  ClockControl, FreshRound
+│   ├── monitor/       HeartbeatMonitor
+│   ├── recovery/      RecoveryBatch, GameLines
+│   └── host/          HostedServer
+└── client/            ClientSession (Facade + Observer subject), NetEventListener (Observer)
+    ├── connect/       SocketConnector, RetryPolicy (Strategy), FixedIntervalRetry
+    └── ui/            NetStatusWindow, DevLobbyLauncher         (developer tools only)
 ```
 
-Tests: `src/test/java/com/convergence/net/` (31 tests, including one over real TCP sockets).
+Threads: one thread per client (existing), one event thread for every phase change (no lock is
+held while it calls the game server, so it cannot deadlock with the timer), one heartbeat thread,
+one countdown thread while paused, one listener thread per client that also reconnects.
 
-## Protocol added
+## Running
 
-| Message | Direction | Meaning |
-|---|---|---|
-| `READY` | Client → Server | This player is ready |
-| `LOBBY <connected> <ready> <required>` | Server → all | Lobby status, after every join / ready / leave |
-| `START` | Server → all | Everyone ready: the round and the shared timer start |
+Until Harshan's lobby screen exists, use the developer launcher (normal game window plus a small
+Network window with seats, Ready and Return-to-lobby):
 
-`LOBBY` and `START` already had names in `Protocol.java`; `GameWindow` ignores both, so they
-are safe to send. MOVE, INTERACT and ANSWER are refused until `START`. Chat always works.
+```powershell
+mvn -q compile
+# Host (starts the server inside this program and prints the LAN IP)
+java -cp target/classes com.convergence.net.client.ui.DevLobbyLauncher --host Alice
+# Join (same PC: 127.0.0.1; other laptop: the host's LAN IP)
+java -cp target/classes com.convergence.net.client.ui.DevLobbyLauncher 127.0.0.1 Bob
+```
 
-## Design patterns used
+A separate server still works: `java -cp target/classes com.convergence.server.GameServer`
+(options `[port] [--dev-shortcuts] [--heartbeat-timeout=SECONDS]`).
+**A plain `ClientMain` cannot press Ready, so its game stays in the lobby.**
 
-| Pattern | Class |
-|---|---|
-| Facade | `NetworkCoordinator`, `ClientSession` |
-| Adapter / interface | `GameServerPort` |
-| Command | `CommandDispatcher`, `MessageHandler` |
-| Observer | `NetEventListener` → `NetStatusWindow` |
-| Template Method | `StoppableThread` |
-| State (simple) | `RoundPhase` |
-| Factory method | `NetworkCoordinator.start(...)` |
-| Producer–consumer | `EventLoop` (`BlockingQueue` + one thread) |
-| Value object | `NetMessage` |
+## Tests (all run with `mvn verify`)
 
-Why one event thread: the timer thread holds the timer lock while it reports. If the network
-layer held its own lock while starting or pausing the timer, the two threads could wait for
-each other forever (deadlock). Queuing every event on one thread avoids this.
+- Unit: messages, dispatcher, event loop, lobby state, sessions/tokens, lobby rules, clock pause,
+  coordinator state machine (fake server), restore batch and fresh round on a real `GameState`.
+- Production sockets (real `GameServer` + `ClientHandler`, in-process):
+  `ProductionNetworkTest` (Ready gate and permissions, pause + token restore of motion/time with
+  privacy check, UNKNOWN/BUSY tokens, recovery expiry and explicit return, heartbeat drop, busy port)
+  and `ProductionClientTest` (real `NetworkClient` auto-reconnect and resume, game full, silent
+  server detected, connect error types).
+- Existing subprocess suite `ServerIntegrationTest` adapted to Ready (see CONTRACT.md §6).
 
-## Hook step (NOT applied yet — only in my own files, done together later)
+## Known limitations
 
-1. `GameServer implements GameServerPort`:
-   - field `private final NetworkCoordinator net = NetworkCoordinator.start(this);`
-   - `broadcast(String)` already exists; add `sendTo(int, String)` and
-     `beginRound() { timer.start(); }`
-   - remove the timer start from `playerJoined()` (the round now starts on START).
-2. `ClientHandler`:
-   - first line of `handle()`: `if (server.net().onLine(playerId, line)) return;`
-   - after a successful JOIN: `generation = server.net().playerJoined(me.id, me.team, me.name).generation();`
-   - at the top of MOVE, INTERACT, ANSWER: `if (!server.net().gameplayAllowed()) return;`
-   - in `finally`: `server.net().playerDisconnected(playerId, generation);`
-3. `NetworkClient`: pass each received line to `ClientSession.handle(line)` first; show
-   `NetStatusWindow` and wire its Ready button to `clientSession.sendReady()`.
-4. Update `ServerIntegrationTest`: it expects the timer to start on the second JOIN, so its
-   clients must send `READY` after `JOIN`.
-
-Known limit until feature 6: a player who closes the client in the lobby cannot rejoin the
-same slot; restart the server.
-
-## Running the tests
-
-IntelliJ / VS Code: right-click `src/test/java/com/convergence/net` → Run tests.
-Maven: `mvn test`.
+- No live Swing or two-laptop tests have been run by me; `GameWindow` does not react to
+  `LOBBY`/`START`/`PAUSE`/`RESTART` until the lobby UI is integrated (it ignores them).
+- After a fresh round, `GameWindow` keeps its `roundEnded` flag and ignores the new `VIEW`
+  until the UI resets on `onReturnedToLobby`.
+- The restore batch repeats retained `HINT` lines, so the current window shows them again.
+- After `RECOVERY_FAILED` the absent player's seat stays reserved (GameState cannot remove a
+  player); they can still return with their token. If they never do, restart the host.
+- Tokens live in client memory: a client that restarts its program cannot recover its seat.
+- Timer pause uses `ClockControl` (new timer on resume) until `GameTimer` has a pause API.

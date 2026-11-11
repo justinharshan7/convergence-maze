@@ -9,7 +9,7 @@ import java.util.Map;
 
 /**
  * OWNER: Rathishan M. (networking).
- * Every PlayerSession on this server, found by player id or by secret token.
+ * Every PlayerSession on this server, found by player id, route or secret token.
  * synchronized: many client threads register and look up players at the same time.
  * Lists are returned as copies, so nobody can change the registry from outside.
  */
@@ -37,6 +37,12 @@ public final class SessionRegistry {
 
     /** The session for this player id, or null. */
     public synchronized PlayerSession find(int playerId) { return byId.get(playerId); }
+
+    /** The session on this route (0 = A, 1 = B), or null. */
+    public synchronized PlayerSession onRoute(int team) {
+        for (PlayerSession session : byId.values()) if (session.team() == team) return session;
+        return null;
+    }
 
     /** The session for this token, or null. */
     public synchronized PlayerSession findByToken(String token) {

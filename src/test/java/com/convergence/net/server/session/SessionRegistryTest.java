@@ -56,6 +56,25 @@ public class SessionRegistryTest {
         assertFalse(s.detach(second));            // a second report is ignored
     }
 
+    @Test public void reattachOnlyWorksWhileDisconnectedAndRunsTheLockedAction() {
+        SessionRegistry registry = new SessionRegistry();
+        PlayerSession s = registry.register(1, 0, "A");
+        assertSame(s, registry.onRoute(0));
+        assertNull(registry.onRoute(1));
+        int first = s.attach(0);
+        int[] ran = {0};
+        assertEquals(-1, s.reattach(0, () -> ran[0]++));     // still connected: BUSY
+        assertEquals(0, ran[0]);
+        assertTrue(s.detach(first, () -> ran[0]++));
+        int second = s.reattach(0, () -> ran[0]++);
+        assertTrue(second > first);
+        assertEquals(2, ran[0]);
+        assertTrue(s.isCurrent(second));
+        assertFalse(s.isCurrent(first));
+        s.recordLatency(42);
+        assertEquals(42, s.latencyMillis());
+    }
+
     @Test public void readyNeedsAConnectionAndIsClearedOnDisconnect() {
         PlayerSession s = new SessionRegistry().register(1, 0, "A");
         assertFalse(s.markReady());               // not connected yet
