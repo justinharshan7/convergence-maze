@@ -25,6 +25,7 @@ import java.awt.event.KeyEvent;
 public class GameWindow extends JFrame {
     private final MazePanel mazePanel = new MazePanel();
     private final NetworkClient network = new NetworkClient();
+    private final MovementInput movement = new MovementInput(mazePanel, network::send, mazePanel::face);
     private final JLabel timeLabel = new JLabel("Time: -");
     private final ChatPanel chatPanel;
     private final NotificationPanel notifications = new NotificationPanel();
@@ -40,6 +41,7 @@ public class GameWindow extends JFrame {
     private String finalSession;
     private int finalProgress = -1;
     private boolean won;
+    private boolean roundEnded;
     private final CheckpointPanel checkpointPanel = new CheckpointPanel();
     private final WizardPlayArea playArea = new WizardPlayArea(mazePanel, questionPanel);
 
@@ -70,12 +72,12 @@ public class GameWindow extends JFrame {
         add(sidebar, BorderLayout.EAST);
         questionPanel.setVisible(false);
         Runnable submitAnswer = () -> {
-            if (!won && questionId != null) {
+            if (!roundEnded && questionId != null) {
                 network.send(Protocol.ANSWER + " " + questionId + " " + answer.getText());
             }
         };
         questionPanel.hint.addActionListener(event -> {
-            if (!won && questionId != null) {
+            if (!roundEnded && questionId != null) {
                 network.send(Protocol.REQUEST_HINT + " " + questionId);
             }
         });
@@ -90,29 +92,10 @@ public class GameWindow extends JFrame {
         mazePanel.addKeyListener(new KeyAdapter() {
             @Override
             public void keyPressed(KeyEvent e) {
-                if (won) return;
+                if (roundEnded) return;
                 switch (e.getKeyCode()) {
-                    case KeyEvent.VK_UP:
-                    case KeyEvent.VK_W:
-                        mazePanel.face(PlayerFacing.UP);
-                        network.send(Protocol.MOVE + " UP");
-                        break;
-                    case KeyEvent.VK_DOWN:
-                    case KeyEvent.VK_S:
-                        mazePanel.face(PlayerFacing.DOWN);
-                        network.send(Protocol.MOVE + " DOWN");
-                        break;
-                    case KeyEvent.VK_LEFT:
-                    case KeyEvent.VK_A:
-                        mazePanel.face(PlayerFacing.LEFT);
-                        network.send(Protocol.MOVE + " LEFT");
-                        break;
-                    case KeyEvent.VK_RIGHT:
-                    case KeyEvent.VK_D:
-                        mazePanel.face(PlayerFacing.RIGHT);
-                        network.send(Protocol.MOVE + " RIGHT");
-                        break;
                     case KeyEvent.VK_E:
+                        movement.stop();
                         network.send(Protocol.INTERACT);
                         break;
                     default:
@@ -121,6 +104,9 @@ public class GameWindow extends JFrame {
             }
         });
 
+        addWindowFocusListener(new java.awt.event.WindowAdapter() {
+            @Override public void windowLostFocus(java.awt.event.WindowEvent event) { movement.stop(); }
+        });
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         pack();
         sidebar.setDividerLocation(1.0 / 3.0);
@@ -132,8 +118,10 @@ public class GameWindow extends JFrame {
         mazePanel.requestFocusInWindow();
 
         try {
-            network.connect(host, this::onMessage, () -> SwingUtilities.invokeLater(() ->
-                    notifications.addMessage("[connection] Disconnected from server.")));
+            network.connect(host, this::onMessage, () -> SwingUtilities.invokeLater(() -> {
+                movement.setEnabled(false);
+                notifications.addMessage("[connection] Disconnected from server.");
+            }));
             network.send(Protocol.JOIN + " " + name);
         } catch (IOException e) {
             notifications.addMessage("[connection] Could not connect to " + host + ".");
@@ -193,7 +181,7 @@ public class GameWindow extends JFrame {
                 int progress = Integer.parseInt(finale[3]);
                 int letters = Integer.parseInt(finale[5]);
                 SwingUtilities.invokeLater(() -> {
-                    if (won || progress < finalProgress) return;
+                    if (roundEnded || progress < finalProgress) return;
                     if (finalSession != null && !finalSession.equals(finale[1])) return;
                     finalSession = finale[1];
                     finalProgress = progress;
@@ -207,6 +195,7 @@ public class GameWindow extends JFrame {
                     prompt.setText(finale[6] + "\n" + "_ ".repeat(letters).trim());
                     if (!sameQuestion) answer.setText("");
                     questionStatus.setText("Shared finale: " + progress + "/3. Either player can answer.");
+                    movement.stop();
                     questionPanel.setVisible(true);
                     revalidate();
                     if (!sameQuestion) answer.requestFocusInWindow();
@@ -218,6 +207,8 @@ public class GameWindow extends JFrame {
                 SwingUtilities.invokeLater(() -> {
                     if (won || finalSession != null && !finalSession.equals(victory[1])) return;
                     won = true;
+                    roundEnded = true;
+                    movement.setEnabled(false);
                     playArea.endRound();
                     questionPanel.setKind("WIN");
                     questionPanel.correctReaction();
@@ -230,6 +221,7 @@ public class GameWindow extends JFrame {
                     answer.setEnabled(false);
                     submit.setEnabled(false);
                     cancel.setEnabled(false);
+                    movement.stop();
                     questionPanel.setVisible(true);
                     notifications.addMessage("[game] " + victory[2]);
                     revalidate();
@@ -238,7 +230,7 @@ public class GameWindow extends JFrame {
             }
             case Protocol.QUESTION:
                 SwingUtilities.invokeLater(() -> {
-                    if (won) return;
+                    if (roundEnded) return;
                     if (p[1].equals(questionId)) return;
                     questionId = p[1];
                     questionPanel.setKind(p[2]);
@@ -247,6 +239,7 @@ public class GameWindow extends JFrame {
                     questionStatus.setText(p[2].equals("CLUE")
                             ? "One submission consumes this clue, even if wrong. Cancel to leave it."
                             : "Answer here, or cancel and press E later.");
+                    movement.stop();
                     questionPanel.setVisible(true);
                     revalidate();
                     answer.requestFocusInWindow();
@@ -313,6 +306,8 @@ public class GameWindow extends JFrame {
                 int team = Integer.parseInt(p[2]);
                 SwingUtilities.invokeLater(() -> {
                     mazePanel.setTeam(team);
+                    movement.setEnabled(true);
+                    network.send(Protocol.STEP + " STOP");
                     notifications.addMessage("[connection] Connected as Route "
                             + (team == 0 ? "A" : "B") + ".");
                     setTitle("Convergence Maze - " + playerName + " (Route " + (team == 0 ? "A" : "B") + ")");
@@ -325,8 +320,22 @@ public class GameWindow extends JFrame {
                 int c = Integer.parseInt(p[2]);
                 String data = p[3];
                 SwingUtilities.invokeLater(() -> {
+                    if (roundEnded) return;
                     mazePanel.setView(r, c, data);
                     playArea.refreshPrompt();
+                });
+                break;
+            }
+            case Protocol.MOTION: {
+                String[] motion = line.split(" ");
+                if (motion.length != 9) break;
+                SwingUtilities.invokeLater(() -> {
+                    if (roundEnded) return;
+                    int id = Integer.parseInt(motion[1]);
+                    mazePanel.setMotion(id == myId, id, Integer.parseInt(motion[2]),
+                            Integer.parseInt(motion[3]), Integer.parseInt(motion[4]),
+                            Integer.parseInt(motion[5]), PlayerFacing.valueOf(motion[6]),
+                            Long.parseLong(motion[7]), motion[8]);
                 });
                 break;
             }
@@ -365,6 +374,8 @@ public class GameWindow extends JFrame {
             }
             case Protocol.LOSE:
                 SwingUtilities.invokeLater(() -> {
+                    roundEnded = true;
+                    movement.setEnabled(false);
                     closeQuestion();
                     mazePanel.stopMotion();
                     playArea.endRound();

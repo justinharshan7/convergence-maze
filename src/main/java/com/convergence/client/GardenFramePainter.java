@@ -31,7 +31,7 @@ final class GardenFramePainter {
 
     // Fixed seeds vary the foliage naturally while keeping every repaint stable.
 
-    private static void edge(Graphics2D g, double seam, double start, double length,
+    static void edge(Graphics2D g, double seam, double start, double length,
                              int direction, boolean horizontal, long seed) {
         Graphics2D vine = (Graphics2D) g.create();
         try {

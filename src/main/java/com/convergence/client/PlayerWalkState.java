@@ -24,6 +24,12 @@ final class PlayerWalkState {
         col = nextCol;
     }
 
+    void step(long now) {
+        if (!active(now)) started = now;
+        moving = true;
+        until = now + TAIL_NANOS;
+    }
+
     boolean active(long now) {
         return moving && now >= started && now < until;
     }

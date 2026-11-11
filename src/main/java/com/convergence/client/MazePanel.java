@@ -29,6 +29,12 @@ public class MazePanel extends JPanel {
     private int myRow, myCol;
     private int myTeam;
     private boolean hasView;
+    private java.awt.image.BufferedImage terrain;
+    private boolean terrainDirty = true;
+    private FreePosition freePosition;
+    private long ownMotionVersion = -1;
+    private final Map<Integer, Long> mateMotionVersions = new ConcurrentHashMap<>();
+    private final Map<Integer, FreePosition> freeMates = new ConcurrentHashMap<>();
     private PlayerFacing facing = PlayerFacing.DOWN;
     private final PlayerWalkState walk = new PlayerWalkState();
     private final Map<Integer, PlayerWalkState> mateWalk = new ConcurrentHashMap<>();
@@ -42,7 +48,8 @@ public class MazePanel extends JPanel {
     // Animation histories never determine visibility; only the live server positions do.
 
     private boolean walking(long now) {
-        return walk.active(now) || mates.keySet().stream().anyMatch(id ->
+        return walk.active(now) || freePosition != null && freePosition.active(now)
+                || mates.keySet().stream().anyMatch(id ->
                 mateWalk.containsKey(id) && mateWalk.get(id).active(now));
     }
 
@@ -53,6 +60,9 @@ public class MazePanel extends JPanel {
     public void stopMotion() {
         walk.stop();
         mateWalk.values().forEach(PlayerWalkState::stop);
+        long now = System.nanoTime();
+        if (freePosition != null) freePosition.stop(now);
+        freeMates.values().forEach(position -> position.stop(now));
         walkTimer.stop();
         repaint();
     }
@@ -144,6 +154,7 @@ public class MazePanel extends JPanel {
         if (hasView && !trap && !leavingTrap) {
             facing = PlayerFacing.afterStep(facing, row - myRow, col - myCol);
         }
+        terrainDirty = true;
         myRow = row;
         myCol = col;
         hasView = true;
@@ -174,8 +185,40 @@ public class MazePanel extends JPanel {
         repaint();
     }
 
+    public void setMotion(boolean own, int id, int row, int col, int offsetX, int offsetY,
+                          PlayerFacing direction, long version, String cause) {
+        if (Math.abs(offsetX) > 500 || Math.abs(offsetY) > 500) return;
+        if (own && (!hasView || myRow != row || myCol != col)) return;
+        int[] mate = mates.get(id);
+        if (!own && (mate == null || mate[0] != row || mate[1] != col)) return;
+        long previous = own ? ownMotionVersion : mateMotionVersions.getOrDefault(id, -1L);
+        if (version <= previous) return;
+        if (own) ownMotionVersion = version;
+        else mateMotionVersions.put(id, version);
+        long now = System.nanoTime();
+        FreePosition position;
+        PlayerWalkState animation;
+        if (own) {
+            if (freePosition == null) freePosition = new FreePosition();
+            position = freePosition; animation = walk; facing = direction;
+        } else {
+            position = freeMates.computeIfAbsent(id, ignored -> new FreePosition());
+            animation = mateWalk.computeIfAbsent(id, ignored -> new PlayerWalkState());
+            mateFacing.put(id, direction);
+        }
+        double unit = GameConfig.POSITION_UNITS;
+        boolean moved = position.observe(col + 0.5 + offsetX / unit,
+                row + 0.5 + offsetY / unit, cause.equals("SNAP"), now);
+        if (moved) animation.step(now);
+        else if (!cause.equals("STEP")) animation.stop();
+        startWalkingTimer();
+        repaint();
+    }
+
     public void clearPlayers() {
         mates.clear();
+        freeMates.clear();
+        mateMotionVersions.clear();
         mateFacing.clear();
         mateHistory.clear();
         mateSeen.clear();
@@ -241,6 +284,9 @@ public class MazePanel extends JPanel {
                 insets.top + (height - side) / 2.0, side, side);
         MasonryBackgroundPainter.paint((Graphics2D) g, getWidth(), getHeight(), square);
         int frameEdges = ViewportFrameShadow.visibleEdges(getWidth(), getHeight(), square);
+        int terrainSide = freePosition == null ? side
+                : (int) Math.ceil(side * SIZE / FreeCamera.VISIBLE_TILES);
+        ensureTerrain(terrainSide);
 
         // Keep drawing in tile coordinates so labels and markers scale together.
         Graphics2D grid = (Graphics2D) g.create();
@@ -249,11 +295,33 @@ public class MazePanel extends JPanel {
                     insets.top + (height - side) / 2.0);
             double scale = side / (double) (SIZE * TILE);
             grid.scale(scale, scale);
+            grid.clip(new Rectangle2D.Double(0, 0, SIZE * TILE, SIZE * TILE));
             grid.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
                     RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            // The outer received tiles buffer the camera; only confirmed motion drives its position.
+
+            if (freePosition != null) {
+                long now = System.nanoTime();
+                FreeCamera.Frame camera = FreeCamera.follow(freePosition.x(now),
+                        freePosition.y(now), myRow, myCol);
+                double zoom = SIZE / FreeCamera.VISIBLE_TILES;
+                grid.scale(zoom, zoom);
+                grid.translate(camera.translateX(TILE), camera.translateY(TILE));
+            }
             paintGrid(grid, frameEdges);
         } finally {
             grid.dispose();
+        }
+        if (freePosition != null) {
+            Graphics2D frame = (Graphics2D) g.create();
+            try {
+                frame.translate(square.getX(), square.getY());
+                frame.scale(side / (double) (SIZE * TILE), side / (double) (SIZE * TILE));
+                FreeCamera.paintRim(frame, SIZE * TILE);
+                ViewportFrameShadow.paint(frame, SIZE * TILE, TILE, frameEdges);
+            } finally {
+                frame.dispose();
+            }
         }
     }
 
@@ -299,7 +367,26 @@ public class MazePanel extends JPanel {
         graphics.drawString(label, x + 3, y + 1 + metrics.getAscent());
     }
 
-    private void paintGrid(Graphics2D g, int frameEdges) {
+    // Cache the detailed environment at screen resolution; only actors redraw each motion frame.
+
+    private void ensureTerrain(int side) {
+        if (terrain == null || terrain.getWidth() != side) {
+            terrain = new java.awt.image.BufferedImage(side, side,
+                    java.awt.image.BufferedImage.TYPE_INT_RGB);
+            terrainDirty = true;
+        }
+        if (!terrainDirty) return;
+        Graphics2D g = terrain.createGraphics();
+        try {
+            g.scale(side / (double) (SIZE * TILE), side / (double) (SIZE * TILE));
+            paintTerrain(g);
+        } finally {
+            g.dispose();
+        }
+        terrainDirty = false;
+    }
+
+    private void paintTerrain(Graphics2D g) {
         for (int r = 0; r < SIZE; r++) {
             for (int c = 0; c < SIZE; c++) {
                 boolean environment = EnvironmentTileRenderer.paint(g, view, r, c,
@@ -313,11 +400,16 @@ public class MazePanel extends JPanel {
 
         GrassPathEdgeRenderer.paint(g, view, myRow - RADIUS, myCol - RADIUS, TILE);
         StoneEdgingRenderer.paint(g, view, myRow - RADIUS, myCol - RADIUS, TILE);
-        ViewportFrameShadow.paint(g, SIZE * TILE, TILE, frameEdges);
 
         // Sparse props stay in known blocked grass and never cover interactive objects.
 
         GardenDecorationRenderer.paint(g, view, myRow - RADIUS, myCol - RADIUS, TILE);
+
+    }
+
+    private void paintGrid(Graphics2D g, int frameEdges) {
+        g.drawImage(terrain, 0, 0, SIZE * TILE, SIZE * TILE, null);
+        if (freePosition == null) ViewportFrameShadow.paint(g, SIZE * TILE, TILE, frameEdges);
 
         // Paint visible object artwork before players, keeping their ground continuous.
 
@@ -360,15 +452,32 @@ public class MazePanel extends JPanel {
                 boolean overlap = dr == RADIUS && dc == RADIUS;
                 sharedTile |= overlap;
                 int otherTeam = 1 - myTeam;
-                PlayerSpriteRenderer.paint(g, otherTeam, dc * TILE, dr * TILE, TILE,
-                        overlap ? (otherTeam == 0 ? -1 : 1) : 0, teammateFacing(mate.getKey()),
-                        mateWalk.containsKey(mate.getKey())
-                                ? mateWalk.get(mate.getKey()).frame(System.nanoTime()) : -1);
+                long now = System.nanoTime();
+                int frame = mateWalk.containsKey(mate.getKey())
+                        ? mateWalk.get(mate.getKey()).frame(now) : -1;
+                FreePosition position = freeMates.get(mate.getKey());
+                if (position != null) {
+                    PlayerSpriteRenderer.paintFree(g, otherTeam,
+                            (position.x(now) - myCol + RADIUS) * TILE,
+                            (position.y(now) - myRow + RADIUS) * TILE,
+                            TILE, teammateFacing(mate.getKey()), frame);
+                } else {
+                    PlayerSpriteRenderer.paint(g, otherTeam, dc * TILE, dr * TILE, TILE,
+                            overlap ? (otherTeam == 0 ? -1 : 1) : 0, teammateFacing(mate.getKey()), frame);
+                }
             }
         }
         if (hasView && TileType.kind(view[RADIUS][RADIUS]) != TileType.WALL) {
-            PlayerSpriteRenderer.paint(g, myTeam, RADIUS * TILE, RADIUS * TILE, TILE,
-                    sharedTile ? (myTeam == 0 ? -1 : 1) : 0, facing, walk.frame(System.nanoTime()));
+            long now = System.nanoTime();
+            if (freePosition != null) {
+                PlayerSpriteRenderer.paintFree(g, myTeam,
+                        (freePosition.x(now) - myCol + RADIUS) * TILE,
+                        (freePosition.y(now) - myRow + RADIUS) * TILE,
+                        TILE, facing, walk.frame(now));
+            } else {
+                PlayerSpriteRenderer.paint(g, myTeam, RADIUS * TILE, RADIUS * TILE, TILE,
+                        sharedTile ? (myTeam == 0 ? -1 : 1) : 0, facing, walk.frame(now));
+            }
         }
         // Draw held keys last, so the character cannot hide them. Clip to the maze viewport.
 
@@ -379,8 +488,13 @@ public class MazePanel extends JPanel {
                 if (TileType.kind(view[row][col]) == TileType.KEY && playerOnTile(row, col)
                         && !keyEffect.covers(myRow + row - RADIUS,
                         myCol + col - RADIUS, System.nanoTime())) {
-                    MazeObjectRenderer.paintFloatingKey(floating, (col + 0.25) * TILE,
-                            (row - 0.19) * TILE, TILE * 0.5);
+                    double x = col + 0.25, y = row - 0.19;
+                    if (row == RADIUS && col == RADIUS && freePosition != null) {
+                        long now = System.nanoTime();
+                        x = freePosition.x(now) - myCol + RADIUS - 0.25;
+                        y = freePosition.y(now) - myRow + RADIUS - 1.08;
+                    }
+                    MazeObjectRenderer.paintFloatingKey(floating, x * TILE, y * TILE, TILE * 0.5);
                 }
             }
             keyEffect.paint(floating, myRow - RADIUS, myCol - RADIUS,

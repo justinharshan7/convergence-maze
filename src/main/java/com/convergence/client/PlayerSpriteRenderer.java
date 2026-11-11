@@ -58,6 +58,14 @@ final class PlayerSpriteRenderer {
         }
     }
 
+    // Free positions represent the feet, not the centre of a decorative tile.
+
+    static void paintFree(Graphics2D graphics, int team, double footX, double footY,
+                          double size, PlayerFacing facing, int frame) {
+        paint(graphics, team, footX - size * 0.5, footY - size * 0.89,
+                size, 0, facing, frame);
+    }
+
     // Anchor one flattened contact shadow to the feet, offset slightly away from upper-left light.
 
     static void paintGroundShadow(Graphics2D graphics, Rectangle2D target) {

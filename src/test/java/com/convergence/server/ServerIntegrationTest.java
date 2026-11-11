@@ -778,6 +778,74 @@ public class ServerIntegrationTest {
         assertTrue(a.until("INTERACTION ").contains(" STALE "));
     }
 
+    @Test public void freeStepsArePrivateSmallAndCannotSwitchBackToWholeTileMoves() throws Exception {
+        Client a=connect();a.send("JOIN A");a.until("HIDE_PLAYERS");
+        Client b=connect();b.send("JOIN B");b.until("HIDE_PLAYERS");a.until("HIDE_PLAYERS");
+        Client observer=connect();
+        a.send("STEP STOP");
+        String initial=a.until("MOTION ");
+        assertTrue(initial.startsWith("MOTION 1 2 3 0 0 DOWN "));
+        assertTrue(initial.endsWith(" SNAP"));
+        long previous=Long.parseLong(initial.split(" ")[7]);
+        for(int i=1;i<=3;i++) {
+            Thread.sleep(55);
+            a.send("STEP DOWN");
+            String[] motion=a.until("MOTION ").split(" ");
+            assertEquals("2",motion[2]);assertEquals("3",motion[3]);
+            assertEquals(i*com.convergence.common.GameConfig.WALK_STEP_UNITS,Integer.parseInt(motion[5]));
+            assertTrue(Long.parseLong(motion[7])>previous);
+            previous=Long.parseLong(motion[7]);
+        }
+        b.expectSilence();observer.expectSilence();
+        a.send("MOVE DOWN");a.expectSilence();
+        a.send("STEP STOP");assertTrue(a.until("MOTION ").endsWith(" HOLD"));
+        a.send("CHAT free movement works");
+        assertEquals("CHAT A : free movement works",a.until("CHAT "));
+        assertEquals("CHAT A : free movement works",b.until("CHAT "));
+    }
+
+    @Test public void freeTrapEntryReturnsExactlyOnceWithASnapAndOnePenalty() throws Exception {
+        Client a=connect();a.send("JOIN A");a.until("HIDE_PLAYERS");
+        Client b=connect();b.send("JOIN B");b.until("HIDE_PLAYERS");a.until("HIDE_PLAYERS");
+        move(a,b,"DOWN");move(a,b,"DOWN");completeCheckpoint(a,b,1);
+        chatBarrier(a,b);
+        a.send("STEP STOP");a.until("MOTION ");
+        boolean trapped=false;
+        for(int i=0;i<55 && !trapped;i++) {
+            Thread.sleep(55);a.send("STEP RIGHT");
+            boolean notification=false;
+            String motion;
+            for(;;) {
+                String frame=a.read();
+                if(frame.startsWith("TRAP ")) { assertFalse(notification);notification=true; }
+                if(frame.startsWith("MOTION ")) { motion=frame;break; }
+            }
+            if(notification) {
+                assertTrue(motion.startsWith("MOTION 1 4 3 0 0 RIGHT "));
+                assertTrue(motion.endsWith(" SNAP"));trapped=true;
+            }
+        }
+        assertTrue("Must reach and return from the trap",trapped);
+        b.penalizedTime();
+        a.send("STEP STOP");assertTrue(a.until("MOTION ").endsWith(" HOLD"));
+    }
+
+    @Test public void sharedCentrePublishesFractionalPositionsOnlyToAllocatedVisiblePlayers() throws Exception {
+        Client a=connect();a.send("JOIN A");a.until("HIDE_PLAYERS");
+        Client b=connect();b.send("JOIN B");b.until("HIDE_PLAYERS");a.until("HIDE_PLAYERS");
+        finishRoute(a,b,0);finishRoute(b,a,1);chatBarrier(a,b);
+        Client observer=connect();
+        a.send("STEP STOP");a.until("MOTION 1 ");
+        b.send("STEP STOP");b.until("MOTION 2 ");
+        Thread.sleep(55);b.send("STEP LEFT");
+        String own=b.until("MOTION 2 ");
+        String partner=a.until("MOTION 2 ");
+        assertEquals(own,partner);
+        assertTrue(own.startsWith("MOTION 2 6 24 -"
+                + com.convergence.common.GameConfig.WALK_STEP_UNITS + " 0 LEFT "));
+        observer.expectSilence();
+    }
+
     private static class Client implements AutoCloseable {
         final Socket socket;
         final BufferedReader in;

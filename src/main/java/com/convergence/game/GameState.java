@@ -24,6 +24,8 @@ public class GameState {
     private final java.util.Set<Integer> connectedPlayers = new java.util.HashSet<>();
     private final Map<String, Hint> acceptedHints = new HashMap<>();
     private final Map<Integer, Pending> pending = new HashMap<>();
+    private final java.util.Set<Integer> freePlayers = new java.util.HashSet<>();
+    private final Map<Integer, Long> lastStep = new HashMap<>();
     private long nextQuestion = 1;
     private record Pending(String id, MapObject object) {}
     public record Hint(String clueId, int recipientRoute, int choice, String direction) {}
@@ -320,6 +322,90 @@ public class GameState {
         return player;
     }
 
+    public record Motion(int id, int row, int col, int offsetX, int offsetY, String facing, long version) {}
+    public record Step(Motion motion, boolean moved, boolean tileChanged, boolean trap, boolean snapped) {}
+
+    public synchronized Motion motionFor(int id) {
+        Player p = players.get(id);
+        return p == null ? null : new Motion(id, p.row, p.col,
+                p.offsetX, p.offsetY, p.facing, p.motionVersion);
+    }
+
+    public synchronized boolean usesFreeMovement(int id) { return freePlayers.contains(id); }
+
+    // Authoritative small steps: fixed speed, foot-circle collision, and unchanged tile identities.
+
+    public synchronized Step step(int id, String direction, long now) {
+        Player p = players.get(id);
+        if (p == null || !connectedPlayers.contains(id) || isWon()) return null;
+        if (direction.equals("STOP")) {
+            boolean initial = !freePlayers.contains(id);
+            freePlayers.add(id);
+            p.motionVersion++;
+            return new Step(motionFor(id), false, false, false, initial);
+        }
+        int dx = 0, dy = 0;
+        switch (direction) {
+            case "UP" -> dy = -GameConfig.WALK_STEP_UNITS;
+            case "DOWN" -> dy = GameConfig.WALK_STEP_UNITS;
+            case "LEFT" -> dx = -GameConfig.WALK_STEP_UNITS;
+            case "RIGHT" -> dx = GameConfig.WALK_STEP_UNITS;
+            default -> { return null; }
+        }
+        freePlayers.add(id);
+        Long previous = lastStep.get(id);
+        if (previous != null && now - previous < GameConfig.WALK_MIN_INTERVAL_MS * 1_000_000L) return null;
+        lastStep.put(id, now);
+        p.facing = direction;
+        p.motionVersion++;
+        if (!checkpointFor(id).released()) return new Step(motionFor(id), false, false, false, false);
+        int unit = GameConfig.POSITION_UNITS;
+        int originX = p.col * unit + unit / 2 + p.offsetX;
+        int originY = p.row * unit + unit / 2 + p.offsetY;
+        int distance = GameConfig.WALK_STEP_UNITS;
+        if (!fits(p.team, originX + dx, originY + dy)) {
+            // Clamp the final step to the wall instead of leaving a large unused gap.
+
+            int low = 0, high = distance;
+            while (low < high) {
+                int middle = (low + high + 1) / 2;
+                if (fits(p.team, originX + Integer.signum(dx) * middle,
+                        originY + Integer.signum(dy) * middle)) low = middle;
+                else high = middle - 1;
+            }
+            distance = low;
+        }
+        if (distance == 0) return new Step(motionFor(id), false, false, false, false);
+        int x = originX + Integer.signum(dx) * distance;
+        int y = originY + Integer.signum(dy) * distance;
+        int row = Math.floorDiv(y, unit), col = Math.floorDiv(x, unit);
+        boolean changed = row != p.row || col != p.col;
+        if (changed) pending.remove(id);
+        p.row = row; p.col = col;
+        p.offsetX = Math.floorMod(x, unit) - unit / 2;
+        p.offsetY = Math.floorMod(y, unit) - unit / 2;
+        boolean checkpoint = changed && !checkpointFor(id).released();
+        if (checkpoint) { p.offsetX = 0; p.offsetY = 0; }
+        return new Step(motionFor(id), true, changed, isOnTrap(id), checkpoint);
+    }
+
+    private boolean fits(int team, int x, int y) {
+        int radius = GameConfig.PLAYER_RADIUS_UNITS, unit = GameConfig.POSITION_UNITS;
+        int left = Math.floorDiv(x - radius, unit), right = Math.floorDiv(x + radius, unit);
+        int top = Math.floorDiv(y - radius, unit), bottom = Math.floorDiv(y + radius, unit);
+        for (int row = top; row <= bottom; row++) for (int col = left; col <= right; col++) {
+            MapObject object = maze.objectAt(row, col);
+            boolean solid = !maze.permits(team, row, col)
+                    || maze.tile(row, col) == TileType.GATE && !gateOpen(team, object.number());
+            if (!solid) continue;
+            int nearX = Math.max(col * unit, Math.min(x, (col + 1) * unit));
+            int nearY = Math.max(row * unit, Math.min(y, (row + 1) * unit));
+            long dx = x - nearX, dy = y - nearY;
+            if (dx * dx + dy * dy < (long) radius * radius) return false;
+        }
+        return true;
+    }
+
     public synchronized boolean move(int playerId, String direction) {
         if (isWon()) return false;
         Player player = players.get(playerId);
@@ -339,6 +425,8 @@ public class GameState {
         pending.remove(playerId);
         player.row = row;
         player.col = col;
+        player.offsetX = 0; player.offsetY = 0;
+        player.motionVersion++;
         return true;
     }
 
@@ -356,6 +444,8 @@ public class GameState {
         MapObject choice = maze.object(player.team, TileType.CHOICE, trap.number());
         player.row = choice.row();
         player.col = choice.col();
+        player.offsetX = 0; player.offsetY = 0;
+        player.motionVersion++;
         return player;
     }
 
@@ -396,13 +486,22 @@ public class GameState {
         return visible;
     }
 
+    // Capture permission and precise coordinates under one lock, before any socket writes.
+
+    public synchronized List<Motion> visibleMotionsFor(int playerId) {
+        return visiblePlayersFor(playerId).stream().map(other -> motionFor(other.id())).toList();
+    }
+
     /** Position reset only. Full question/progression reset belongs to the round-lifecycle milestone. */
     public synchronized void restart() {
         pending.clear();
+        lastStep.clear();
         for (Player player : players.values()) {
             int[] start = maze.spawn(player.team);
             player.row = start[0];
             player.col = start[1];
+            player.offsetX = 0; player.offsetY = 0;
+            player.motionVersion++;
         }
     }
 

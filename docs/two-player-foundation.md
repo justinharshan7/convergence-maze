@@ -1115,3 +1115,89 @@ Live keyboard/visual acceptance remains pending; changes are not committed or pu
   lock details with darker supports. The golden final gate remains distinct.
 - Manual checks remain: hints for keys/finale, stale responses, longer parchment
   content while resizing, the three checkpoint reminders, gate visibility and focus.
+
+
+### Server-authoritative free movement (working branch)
+
+- Modern clients hold WASD/arrows to request small steps every 50 ms. Opposite and
+  perpendicular keys select the most recently pressed direction; there is no diagonal
+  speed bonus. Releasing keys, typing, opening questions, losing focus, disconnecting
+  or receiving WIN/LOSE stops input. The server has no continuing movement intent.
+- Positions retain map row/column plus signed fixed-point offsets from the cell centre.
+  1000 units equal one tile; each accepted request moves up to 120 units. The server rejects
+  requests closer than 45 ms apart. Clients never send target coordinates or speed.
+- A 160-unit foot collision radius blocks grass, route boundaries and closed gates.
+  Keys/clues remain numbered interaction areas; E works while inside the current area.
+  Moving within it preserves the pending question; leaving invalidates it. An unreleased
+  clue checkpoint centres and holds the player until both existing requirements are met.
+- Trap entry is handled once on the server, deducting one minute and snapping back to
+  the choice centre. Position-only restart also clears offsets. Existing answer rules,
+  hints, gates, shared finale, chat and timer remain authoritative.
+- Protocol addition: `STEP <UP|DOWN|LEFT|RIGHT|STOP>`; STOP selects free mode and
+  acknowledges the position. `MOTION <id> <row> <col> <offsetX> <offsetY> <facing>
+  <version> <STEP|SNAP|HOLD>` sends a monotonic authoritative revision. Modern clients
+  ignore stale revisions and interpolate only confirmed nearby positions. SNAP never
+  walks across the map. Old MOVE remains a compatibility path for legacy clients/tests;
+  once a player selects STEP, the handler rejects MOVE for that player.
+- The server sends unchanged route-filtered 5x5 VIEW data on cell changes, never extra
+  tiles for rendering. A closer four-tile camera uses the outer received tiles as a
+  movement buffer, with a fixed decorative vine rim. Partner MOTION follows the same shared-centre filter as
+  POS; unjoined sockets receive no positions. No terrain is generated or resized.
+- Networking/recovery integration must preserve offsets, facing and motion revisions,
+  send a SNAP with the authoritative VIEW on restore/reset, and disable input while
+  paused. This change does not implement heartbeat recovery, Ready or full round reset.
+- Rebuild server and both clients together. Manual checks remain: free movement across
+  both paths, wall/gate corners, checkpoint wait states, traps, keys/clues and finale,
+  typing/focus/Alt-Tab, resize/camera pans and two-laptop latency. Automated checks do
+  not establish live Swing smoothness or LAN performance.
+
+
+### Walking speed and camera refinement
+
+- Normal walking is now 2.4 tiles/second (120 units per 50 ms request), up from 1.6.
+  Wall contact clamps the final small step to the collision boundary.
+- The camera follows the same interpolated confirmed world position as the character.
+  Duplicate actor targets do not restart interpolation; STOP settles with HOLD instead
+  of a teleport SNAP.
+- Environment artwork is cached at the actual viewport resolution and rebuilt only
+  for a new VIEW or resize. Actors/objects remain dynamic. No extra map tiles are cached.
+- Frame shadows stay fixed to the viewport edge. Both game sockets enable
+  TCP_NODELAY for small input updates. No camera translation exposes black strips.
+- Live checks still needed: walking pace, background stability, stopping, corners,
+  resize/camera fog strips and performance on two laptops.
+
+
+### Smooth camera and bounded view buffer
+
+The earlier fixed-frame workaround removed black bands but caused one-tile camera jumps.
+Free movement now renders a closer four-tile span inside the same largest-fit square.
+The server still sends exactly 5x5 route-filtered tiles; the outer strip supplies the
+camera buffer. A fixed dark-green vine rim covers 0.16 tile on each edge. Camera limits
+keep every pixel inside that rim within the current authorised view, even during delayed
+updates. There is no extra map request, historical terrain cache or inferred terrain.
+
+Camera translation and actor drawing use the same interpolated world position. Changing
+the VIEW origin by one cell therefore cancels the corresponding local-coordinate shift;
+normal cell crossings do not recenter the camera by a full tile. Traps and restart snaps
+remain immediate. Legacy tile clients keep their existing presentation.
+
+Live checks remain: walking across several cells on both axes, immediate reversals,
+stopping, traps, resizing, question controls, focus and two-laptop latency. Automated
+geometry/image checks do not establish live frame rate or network smoothness.
+
+### Overgrown viewport surround
+
+The visible stone rim and broad masonry margins are replaced by deep-green garden
+texture and winding vines. The narrow opaque foliage edge still covers the camera
+buffer; mixed leaves soften its outline. Decorations remain screen-anchored and
+contain no map information. Existing sparse webs are retained in the outer margins.
+
+### Free-movement milestone verification
+
+- [x] Maven offline verify: 150 tests passed; zero failures, errors or skips.
+- [x] User reported that the updated movement and presentation work fine.
+- [ ] Detailed individual manual scenarios and two-laptop latency checks remain unverified.
+
+This general live confirmation does not mark every manual checklist item as complete.
+Rebuild server and clients together for STEP/MOTION. Recovery integration must preserve
+fractional offsets, facing and revisions; Ready, full reset and recovery remain separate work.
