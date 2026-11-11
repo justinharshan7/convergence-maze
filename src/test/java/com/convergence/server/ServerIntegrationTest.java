@@ -30,8 +30,9 @@ public class ServerIntegrationTest {
         startupWarning = null;
         String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
         String classes = Path.of(GameServer.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toString();
+        // Heartbeat timeouts are covered by com.convergence.net tests; these clients may pause reading.
         List<String> command = new ArrayList<>(List.of(
-                java, "-cp", classes, GameServer.class.getName(), "0"));
+                java, "-cp", classes, GameServer.class.getName(), "0", "--heartbeat-timeout=0"));
         if (devShortcuts) command.add("--dev-shortcuts");
         server = new ProcessBuilder(command)
                 .redirectErrorStream(true).start();
@@ -65,6 +66,11 @@ public class ServerIntegrationTest {
         Client client = new Client(port); clients.add(client); return client;
     }
 
+    /** Gameplay starts only after both players are Ready: wait for START before playing. */
+    private static void started(Client... players) throws IOException {
+        for (Client player : players) player.awaitStart();
+    }
+
     @Test public void countdownWaitsForBothPlayersBroadcastsAndLosesAtZero() throws Exception {
         Client a = connect(); a.send("JOIN A"); a.until("HIDE_PLAYERS");
         a.socket.setSoTimeout(1200);
@@ -72,7 +78,7 @@ public class ServerIntegrationTest {
         catch (SocketTimeoutException expected) { }
         finally { a.socket.setSoTimeout(3000); }
         Client b = connect(); b.send("JOIN B");
-        b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS");
+        b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS"); started(a, b);
         assertEquals("TIME 1199", a.until("TIME "));
         assertEquals("TIME 1199", b.until("TIME "));
         a.send("JOIN Duplicate");
@@ -123,7 +129,7 @@ public class ServerIntegrationTest {
         assertEquals("WELCOME 2 1", b.until("WELCOME "));
         assertTrue(b.until("VIEW ").startsWith("VIEW 2 43 "));
         assertEquals("TIME 1200", b.until("TIME "));
-        a.until("HIDE_PLAYERS"); b.until("HIDE_PLAYERS");
+        a.until("HIDE_PLAYERS"); b.until("HIDE_PLAYERS"); started(a, b);
         Client third = connect(); third.send("JOIN Third");
         assertEquals("FULL", third.read());
         a.send("CHAT clue-one-go-down");
@@ -139,7 +145,7 @@ public class ServerIntegrationTest {
     @Test public void realTrapReturnsOnlyAffectedPlayerAndSubtractsOneMinute() throws Exception {
         Client a = connect(); a.send("JOIN A"); a.until("HIDE_PLAYERS");
         Client b = connect(); b.send("JOIN B");
-        b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS");
+        b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS"); started(a, b);
         move(a,b,"DOWN"); move(a,b,"DOWN");
         for (int i=0;i<3;i++) move(a,b,"RIGHT");
         a.send("MOVE RIGHT");
@@ -210,7 +216,7 @@ public class ServerIntegrationTest {
 
     @Test public void bothRoutesSolvePrivateStableQuestionsWithFreeRetriesAndIndependentGates() throws Exception {
         Client a = connect(); a.send("JOIN A"); a.until("HIDE_PLAYERS");
-        Client b = connect(); b.send("JOIN B"); b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS");
+        Client b = connect(); b.send("JOIN B"); b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS"); started(a, b);
         java.util.Set<String> prompts = new java.util.HashSet<>();
         var maze = com.convergence.game.Maze.load();
         int[][] positions = {maze.spawn(0), maze.spawn(1)};
@@ -328,7 +334,7 @@ public class ServerIntegrationTest {
     @Test public void sharedFinaleRetriesReopensAndWinsExactlyOnceWithConcurrentFinalAnswers()
             throws Exception {
         Client a = connect(); a.send("JOIN A"); a.until("HIDE_PLAYERS");
-        Client b = connect(); b.send("JOIN B"); b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS");
+        Client b = connect(); b.send("JOIN B"); b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS"); started(a, b);
         int[] aPosition = finishRoute(a, b, 0);
         a.send("INTERACT");
         String blocked = a.until("INTERACTION ");
@@ -450,7 +456,7 @@ public class ServerIntegrationTest {
 
     private void exerciseClues(boolean correct) throws Exception {
         Client a = connect(); a.send("JOIN A"); a.until("HIDE_PLAYERS");
-        Client b = connect(); b.send("JOIN B"); b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS");
+        Client b = connect(); b.send("JOIN B"); b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS"); started(a, b);
         var maze = com.convergence.game.Maze.load();
         Set<String> prompts = new java.util.HashSet<>();
         int[][] positions = {maze.spawn(0), maze.spawn(1)};
@@ -511,18 +517,24 @@ public class ServerIntegrationTest {
         b.penalizedTime();
     }
 
-    @Test public void missingRecipientRejectsWithoutConsumptionAndCancelReopensSameClue()
+    // A player alone is held in the lobby: nothing can be moved or answered before START.
+    // (The former "missing recipient" case cannot occur while playing: a drop pauses both players.)
+    @Test public void soloPlayerIsHeldInLobbyAndCancelReopensSameClue()
             throws Exception {
         Client a = connect(); a.send("JOIN A"); a.until("HIDE_PLAYERS");
+        a.send("MOVE DOWN");
+        a.send("INTERACT");
+        assertTrue(a.until("INTERACTION ").contains(" UNAVAILABLE "));
+        Client b = connect(); b.send("JOIN B");
+        b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS"); started(a, b);
         for (int step = 0; step < 2; step++) {
-            a.send("MOVE DOWN"); a.until("VIEW "); a.until("HIDE_PLAYERS");
+            a.send("MOVE DOWN"); a.until("VIEW ");
+            a.until("HIDE_PLAYERS"); b.until("HIDE_PLAYERS");
         }
         a.send("INTERACT");
         String[] first = a.until("QUESTION ").split(" ", 4);
         a.send("ANSWER " + first[1]);
         assertTrue(a.until("INTERACTION ").contains(" INVALID "));
-        a.send("ANSWER " + first[1] + " wrong");
-        assertTrue(a.until("INTERACTION ").contains(" UNAVAILABLE "));
         a.send("INTERACT");
         assertArrayEquals(first, a.until("QUESTION ").split(" ", 4));
         a.send("CANCEL " + first[1]);
@@ -530,8 +542,6 @@ public class ServerIntegrationTest {
         a.send("INTERACT");
         String[] reopened = a.until("QUESTION ").split(" ", 4);
         assertNotEquals(first[1], reopened[1]); assertEquals(first[3], reopened[3]);
-        Client b = connect(); b.send("JOIN B");
-        b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS");
         a.send("ANSWER " + first[1] + " wrong");
         assertTrue(a.until("INTERACTION ").contains(" STALE "));
         a.send("ANSWER " + reopened[1] + " wrong");
@@ -545,7 +555,7 @@ public class ServerIntegrationTest {
             throws Exception {
         Client a = connect(); a.send("JOIN A"); a.until("HIDE_PLAYERS");
         Client b = connect(); b.send("JOIN B");
-        b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS");
+        b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS"); started(a, b);
         for (int step = 0; step < 2; step++) {
             a.send("MOVE DOWN"); a.until("VIEW ");
             a.until("HIDE_PLAYERS"); b.until("HIDE_PLAYERS");
@@ -623,7 +633,7 @@ public class ServerIntegrationTest {
 
     @Test public void socketMovementAndCancellationInvalidateIdsWithoutLeakingPrompts() throws Exception {
         Client a = connect(); a.send("JOIN A"); a.until("HIDE_PLAYERS");
-        Client b = connect(); b.send("JOIN B"); b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS");
+        Client b = connect(); b.send("JOIN B"); b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS"); started(a, b);
         move(a,b,"DOWN"); a.send("INTERACT");
         String[] first = a.until("QUESTION ").split(" ",4);
         move(a,b,"UP");
@@ -642,6 +652,7 @@ public class ServerIntegrationTest {
     @Test public void ordinaryServerDoesNotAcceptShortcutOrClientEnableCommands() throws Exception {
         assertNull(startupWarning);
         Client a = connect(); a.send("JOIN A"); a.until("HIDE_PLAYERS");
+        Client b = connect(); b.send("JOIN B"); b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS"); started(a, b);
         a.send("MOVE DOWN"); a.until("VIEW "); a.until("HIDE_PLAYERS");
         a.send("INTERACT");
         String[] q = a.until("QUESTION ").split(" ", 4);
@@ -659,7 +670,7 @@ public class ServerIntegrationTest {
         assertTrue(startupWarning.contains("--dev-shortcuts"));
         assertTrue(startupWarning.contains("assessed demo and submission"));
         Client a = connect(); a.send("JOIN A"); a.until("HIDE_PLAYERS");
-        Client b = connect(); b.send("JOIN B"); b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS");
+        Client b = connect(); b.send("JOIN B"); b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS"); started(a, b);
         finishRoute(a, b, 0); finishRoute(b, a, 1);
         chatBarrier(a, b);
         a.send("INTERACT");
@@ -756,7 +767,7 @@ public class ServerIntegrationTest {
 
     @Test public void optionalKeyHintsArePrivateStableAndRejectForgedAndMovedRequests() throws Exception {
         Client a = connect(); a.send("JOIN A"); a.until("HIDE_PLAYERS");
-        Client b = connect(); b.send("JOIN B"); b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS");
+        Client b = connect(); b.send("JOIN B"); b.until("HIDE_PLAYERS"); a.until("HIDE_PLAYERS"); started(a, b);
         Client observer = connect();
         move(a, b, "DOWN");
         a.send("INTERACT");
@@ -780,7 +791,7 @@ public class ServerIntegrationTest {
 
     @Test public void freeStepsArePrivateSmallAndCannotSwitchBackToWholeTileMoves() throws Exception {
         Client a=connect();a.send("JOIN A");a.until("HIDE_PLAYERS");
-        Client b=connect();b.send("JOIN B");b.until("HIDE_PLAYERS");a.until("HIDE_PLAYERS");
+        Client b=connect();b.send("JOIN B");b.until("HIDE_PLAYERS");a.until("HIDE_PLAYERS");started(a,b);
         Client observer=connect();
         a.send("STEP STOP");
         String initial=a.until("MOTION ");
@@ -806,7 +817,7 @@ public class ServerIntegrationTest {
 
     @Test public void freeTrapEntryReturnsExactlyOnceWithASnapAndOnePenalty() throws Exception {
         Client a=connect();a.send("JOIN A");a.until("HIDE_PLAYERS");
-        Client b=connect();b.send("JOIN B");b.until("HIDE_PLAYERS");a.until("HIDE_PLAYERS");
+        Client b=connect();b.send("JOIN B");b.until("HIDE_PLAYERS");a.until("HIDE_PLAYERS");started(a,b);
         move(a,b,"DOWN");move(a,b,"DOWN");completeCheckpoint(a,b,1);
         chatBarrier(a,b);
         a.send("STEP STOP");a.until("MOTION ");
@@ -832,7 +843,7 @@ public class ServerIntegrationTest {
 
     @Test public void sharedCentrePublishesFractionalPositionsOnlyToAllocatedVisiblePlayers() throws Exception {
         Client a=connect();a.send("JOIN A");a.until("HIDE_PLAYERS");
-        Client b=connect();b.send("JOIN B");b.until("HIDE_PLAYERS");a.until("HIDE_PLAYERS");
+        Client b=connect();b.send("JOIN B");b.until("HIDE_PLAYERS");a.until("HIDE_PLAYERS");started(a,b);
         finishRoute(a,b,0);finishRoute(b,a,1);chatBarrier(a,b);
         Client observer=connect();
         a.send("STEP STOP");a.until("MOTION 1 ");
@@ -855,6 +866,11 @@ public class ServerIntegrationTest {
         final Set<Integer> submitted = new java.util.HashSet<>();
         final Set<Integer> collected = new java.util.HashSet<>();
         final java.util.Map<Integer, String> keyPrompts = new java.util.HashMap<>();
+        // Network-layer lines (com.convergence.net) are not part of these gameplay checks.
+        static final Set<String> NETWORK_ONLY = Set.of("LOBBY", "SESSION", "ROUND_END", "PAUSE",
+                "RESUME", "RESTART", "RESTORE_BEGIN", "RESTORE_END");
+        final java.util.ArrayDeque<String> pending = new java.util.ArrayDeque<>();
+        boolean started, waitingForStart;
         Client(int port) throws IOException {
             socket = new Socket();
             socket.connect(new InetSocketAddress("127.0.0.1",port),3000);
@@ -862,7 +878,36 @@ public class ServerIntegrationTest {
             in = new BufferedReader(new InputStreamReader(socket.getInputStream(),StandardCharsets.UTF_8));
             out = new PrintWriter(new OutputStreamWriter(socket.getOutputStream(),StandardCharsets.UTF_8),true);
         }
-        void send(String text) { out.println(text); }
+        // A joining test player presses Ready straight away, like a player in the lobby.
+        void send(String text) {
+            out.println(text);
+            if (text.startsWith("JOIN ")) out.println("READY");
+        }
+        // Next gameplay line: answers PING, records START, skips network-layer lines.
+        private String nextLine() throws IOException {
+            while (true) {
+                String text = in.readLine();
+                if (text == null) throw new EOFException("Unexpected socket close");
+                String command = text.split(" ", 2)[0];
+                if (command.equals("PING")) { out.println("PONG " + text.split(" ")[1]); continue; }
+                if (command.equals("START")) {
+                    started = true;
+                    if (waitingForStart) return null;
+                    continue;
+                }
+                if (NETWORK_ONLY.contains(command)) continue;
+                return text;
+            }
+        }
+        void awaitStart() throws IOException {
+            waitingForStart = true;
+            try {
+                while (!started) {
+                    String text = nextLine();
+                    if (text != null) pending.add(text);   // keep gameplay lines for later reads
+                }
+            } finally { waitingForStart = false; }
+        }
         String read() throws IOException {
             String text;
             do { text = readRaw(); } while (text.startsWith("CHECKPOINT "));
@@ -870,8 +915,8 @@ public class ServerIntegrationTest {
         }
         String readRaw() throws IOException {
             String text;
-            do { text=in.readLine(); } while (text != null && text.startsWith("TIME ") && !captureTime);
-            if (text==null) throw new EOFException("Unexpected socket close");
+            do { text = pending.isEmpty() ? nextLine() : pending.poll(); }
+            while (text.startsWith("TIME ") && !captureTime);
             String[] p = text.split(" ", 4);
             if (p[0].equals("WELCOME")) route = Integer.parseInt(p[2]);
             if (p[0].equals("VIEW")) { row = Integer.parseInt(p[1]); col = Integer.parseInt(p[2]); }

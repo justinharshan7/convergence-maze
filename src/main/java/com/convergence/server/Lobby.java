@@ -1,8 +1,12 @@
 package com.convergence.server;
 
 /**
- * OWNER: Server part (Member 2 or 3).
- * TODO: wait until 2 players joined and both are Ready, send LOBBY <count>, then START.
+ * OWNER: Server part (Rathishan M.).
+ * The lobby is implemented in the networking package:
+ *   com.convergence.net.server.round.LobbyManager   (Ready rules, both routes' seats)
+ *   com.convergence.net.server.NetworkCoordinator   (LOBBY / START messages, round phases)
+ * This class only points there, so there is one lobby implementation.
  */
-public class Lobby {
+public final class Lobby {
+    private Lobby() { }
 }
