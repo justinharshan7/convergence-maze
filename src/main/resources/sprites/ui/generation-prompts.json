@@ -1,0 +1,15 @@
+{
+  "tool": "built-in imagegen",
+  "wizard": "exec-6cbf96b5-1f40-4118-9a04-b49ea26a914e.png",
+  "wizard_spec": "Approved calm elderly teal/gold wizard portrait, fuller long silver beard, reduced smile, book, shoulder clasp detached from beard, transparent background.",
+  "scroll": "exec-60f18f21-f7f4-412a-af14-8880f0daff70.png",
+  "scroll_spec": "Empty aged ivory parchment with rolled top/bottom, restrained gold ornamental frame and transparent outside margins. No text/buttons; real Swing controls render those.",
+  "layout_reference": "exec-59cd7987-e000-4cb4-ba77-19185c100b6c.png",
+  "reaction_edits": {
+    "tool": "built-in imagegen",
+    "reference": "wizard-riddle-keeper.png",
+    "correct": "exec-60175bc0-72fc-4d51-b620-f8b97f2d7f21.png",
+    "wrong": "exec-8293f341-15b2-4b75-a0fa-f932bbe86205.png",
+    "prompt": "Edit exact wizard portrait; change facial expression only. Correct: modest approving closed-mouth smile and kind eyes. Wrong: stern mildly angry disappointed teacher, knitted brows, firm mouth. Preserve identity, age, long silver beard, teal/gold hood, pose, book, shoulder clasp, lighting, framing and transparent background. No text or new props."
+  }
+}

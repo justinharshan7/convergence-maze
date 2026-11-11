@@ -12,7 +12,7 @@ import java.io.IOException;
 /** OWNER: Harshan. Cached standalone material images; no map or gameplay knowledge. */
 final class EnvironmentTextures {
     enum Material {
-        GRASS("grass.png"), SAND("sand-path.png"),
+        GRASS("deep-green-grass.png"), SAND("dark-stone-path.png"),
         SIDE_BRICK("side-bricks.png"), MAZE_WALL("maze-wall.png"),
         CHARCOAL_STONE("charcoal-stone.png");
 

@@ -17,6 +17,8 @@ final class MessageHistory extends JScrollPane {
         ((DefaultCaret) text.getCaret()).setUpdatePolicy(DefaultCaret.NEVER_UPDATE);
         setViewportView(text);
         GameTheme.text(text);
+        text.setFont(new java.awt.Font(java.awt.Font.SERIF, java.awt.Font.PLAIN, 15));
+        text.setMargin(new java.awt.Insets(7, 7, 7, 7));
         GameTheme.history(this);
         setHorizontalScrollBarPolicy(HORIZONTAL_SCROLLBAR_NEVER);
         setMinimumSize(new Dimension(0, 0));

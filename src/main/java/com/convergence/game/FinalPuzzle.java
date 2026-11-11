@@ -42,6 +42,10 @@ public class FinalPuzzle {
                 question.answer.replace(" ", "").length(), question.text);
     }
 
+    String hint(QuestionBank bank) {
+        return opened && !won() ? bank.hint(questions.get(completed)) : "";
+    }
+
     Snapshot open() { opened = true; return snapshot(); }
     boolean won() { return completed == TOTAL; }
     boolean matches(String token) {

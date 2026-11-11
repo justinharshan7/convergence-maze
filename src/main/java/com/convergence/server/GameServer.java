@@ -61,6 +61,7 @@ public class GameServer {
             System.out.println("Server listening on port " + server.getLocalPort());
             while (true) {
                 Socket socket = server.accept();
+                socket.setTcpNoDelay(true);
                 ClientHandler handler = new ClientHandler(socket, this);
                 clients.add(handler);
                 new Thread(handler).start();
@@ -113,6 +114,10 @@ public class GameServer {
 
     public void refreshVisibility() {
         for (ClientHandler client : clients) client.refreshVisiblePlayers();
+    }
+
+    public void refreshMotion() {
+        for (ClientHandler client : clients) client.refreshVisibleMotion();
     }
 
     public void refreshCheckpoints() {

@@ -22,6 +22,7 @@ public class QuestionBank {
     }
 
     private final List<Question> questions = new ArrayList<>();
+    private final Map<String, String> hints = new HashMap<>();
     private final Set<String> assigned = new HashSet<>();
     private final Random random = new Random();
     private final boolean devShortcuts;
@@ -30,10 +31,12 @@ public class QuestionBank {
 
     public QuestionBank(boolean devShortcuts) { this.devShortcuts = devShortcuts; }
 
-    public void load() throws IOException {
+    public synchronized void load() throws IOException {
+        Map<String, String> loadedHints = loadHints();
         InputStream in = QuestionBank.class.getResourceAsStream("/questions.txt");
         if (in == null) throw new IOException("questions.txt not found");
         load(in);
+        hints.putAll(loadedHints);
     }
 
     /** Load UTF-8 data atomically and begin a fresh assignment round. Closes the stream. */
@@ -62,9 +65,35 @@ public class QuestionBank {
                 loaded.add(new Question(category, text, answer));
             }
         }
+        hints.clear();
         questions.clear();
         questions.addAll(loaded);
         resetRound();
+    }
+
+    // Optional guidance belongs to this service, separate from the cross-player route hints.
+
+    public synchronized String hint(Question question) {
+        return question == null ? "" : hints.getOrDefault(question.text, "");
+    }
+
+    private Map<String, String> loadHints() throws IOException {
+        Map<String, String> loaded = new HashMap<>();
+        try (InputStream stream = QuestionBank.class.getResourceAsStream("/question-hints.txt")) {
+            if (stream == null) throw new IOException("question-hints.txt not found");
+            try (var reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    if (line.isBlank() || line.startsWith("#")) continue;
+                    String[] fields = line.split("\\|", -1);
+                    if (fields.length != 2 || fields[0].isBlank() || fields[1].isBlank()
+                            || loaded.putIfAbsent(fields[0].trim(), fields[1].trim()) != null) {
+                        throw new IOException("Invalid or duplicate question hint");
+                    }
+                }
+            }
+        }
+        return loaded;
     }
 
     /** Legacy sampling with replacement; does not reserve a round assignment. KEY only. */

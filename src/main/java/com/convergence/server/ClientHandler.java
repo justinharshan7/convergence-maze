@@ -24,6 +24,7 @@ public class ClientHandler implements Runnable {
     private volatile int playerId = -1;
     private volatile int team = -1;
     private volatile boolean joined;
+    private String lastBlockedNotice;
     private GameState.Checkpoint lastCheckpoint = new GameState.Checkpoint(0, false, false, true);
 
     public ClientHandler(Socket socket, GameServer server) {
@@ -79,8 +80,15 @@ public class ClientHandler implements Runnable {
                 server.playerJoined();
                 break;
             }
+            case Protocol.STEP:
+                handleStep(rest);
+                break;
             case Protocol.MOVE: {
-                if (!server.getTimer().isFinished() && playerId > 0 && state.move(playerId, rest)) {
+                if (state.usesFreeMovement(playerId)) return;
+                boolean moved = !server.getTimer().isFinished() && playerId > 0
+                        && state.move(playerId, rest);
+                if (moved) {
+                    lastBlockedNotice = null;
                     send(Protocol.INTERACTION + " - CANCELLED Movement cancelled any pending question.");
                     Player p = state.getPlayer(playerId);
                     send(Protocol.VIEW + " " + p.row + " " + p.col + " " + state.viewFor(playerId));
@@ -93,6 +101,7 @@ public class ClientHandler implements Runnable {
                     }
                     server.refreshVisibility();
                 }
+                if (!moved) notifyBlockedCheckpoint(rest);
                 refreshCheckpoint();
                 break;
             }
@@ -110,6 +119,10 @@ public class ClientHandler implements Runnable {
                 interaction(state.answer(playerId, answer[0], answer.length > 1 ? answer[1] : ""));
                 break;
             }
+            case Protocol.REQUEST_HINT:
+                if (server.getTimer().isFinished()) return;
+                interaction(state.questionHint(playerId, rest));
+                break;
             case Protocol.CANCEL:
                 interaction(state.cancel(playerId, rest));
                 break;
@@ -118,7 +131,85 @@ public class ClientHandler implements Runnable {
         }
     }
 
+    private void handleStep(String direction) {
+        if (server.getTimer().isFinished()) return;
+        GameState state = server.getState();
+        GameState.Step step = state.step(playerId, direction, System.nanoTime());
+        if (step == null) return;
+        if (!step.moved()) {
+            if (!direction.equals("STOP")) notifyBlockedCheckpoint(direction);
+            sendMotion(playerId, step.snapped() ? "SNAP" : "HOLD");
+            return;
+        }
+        lastBlockedNotice = null;
+        if (step.tileChanged()) {
+            send(Protocol.INTERACTION + " - CANCELLED Movement cancelled any pending question.");
+            sendView();
+        }
+        if (step.trap()) {
+            state.sendPlayerBackToChoice(playerId);
+            server.getTimer().subtract(GameConfig.TRAP_TIME_PENALTY_SECONDS);
+            server.sendToTeam(team, Protocol.TRAP + " " + playerId);
+            sendView();
+        }
+        sendMotion(playerId, step.trap() || step.snapped() ? "SNAP" : "STEP");
+        if (step.tileChanged()) server.refreshVisibility();
+        else server.refreshMotion();
+        refreshCheckpoint();
+    }
+
+    private void sendView() {
+        GameState.Motion motion = server.getState().motionFor(playerId);
+        send(Protocol.VIEW + " " + motion.row() + " " + motion.col() + " "
+                + server.getState().viewFor(playerId));
+    }
+
+    private void sendMotion(int id, String cause) {
+        GameState.Motion motion = server.getState().motionFor(id);
+        sendMotion(motion, cause);
+    }
+
+    private void sendMotion(GameState.Motion motion, String cause) {
+        if (motion == null || !server.getState().usesFreeMovement(motion.id())) return;
+        send(Protocol.MOTION + " " + motion.id() + " " + motion.row() + " " + motion.col() + " "
+                + motion.offsetX() + " " + motion.offsetY() + " " + motion.facing()
+                + " " + motion.version() + " " + cause);
+    }
+
+    // Fractional partner positions obey the same centre-only filter as POS.
+
+    public void refreshVisibleMotion() {
+        if (!joined) return;
+        for (var motion : server.getState().visibleMotionsFor(playerId)) sendMotion(motion, "STEP");
+    }
+
+    // Remind once per unmet checkpoint state, rather than flooding held movement keys.
+
+    private void notifyBlockedCheckpoint(String direction) {
+        GameState state = server.getState();
+        if (!java.util.Set.of("UP", "DOWN", "LEFT", "RIGHT").contains(direction)
+                || server.getTimer().isFinished() || state.isWon()) return;
+        GameState.Checkpoint checkpoint = state.checkpointFor(playerId);
+        if (checkpoint.number() == 0 || checkpoint.released()) return;
+        String action;
+        if (!checkpoint.submitted() && !checkpoint.hintReady()) {
+            action = "Press E to answer your clue, and wait for your partner to send your direction.";
+        } else if (!checkpoint.submitted()) {
+            action = "Your direction is ready. Press E to answer your clue for your partner.";
+        } else {
+            action = "Your clue is submitted. Wait for your partner to answer and send your direction.";
+        }
+        String message = "Checkpoint " + checkpoint.number() + ": " + action;
+        if (message.equals(lastBlockedNotice)) return;
+        lastBlockedNotice = message;
+        send(Protocol.INTERACTION + " - CHECKPOINT_WAIT " + message);
+    }
+
     private void interaction(GameState.Interaction result) {
+        if (result.status().equals("QUESTION_HINT")) {
+            send(Protocol.QUESTION_HINT + " " + result.id() + " " + result.text());
+            return;
+        }
         if (result.status().equals("QUESTION")) {
             send(Protocol.QUESTION + " " + result.id() + " " + result.kind() + " " + result.text());
             return;
@@ -160,10 +251,11 @@ public class ClientHandler implements Runnable {
     /** Called after movement to both add visible partners and clear stale centre positions. */
     public synchronized void refreshVisiblePlayers() {
         if (!joined) return;
-        java.util.List<GameState.VisiblePlayer> visible = server.getState().visiblePlayersFor(playerId);
+        java.util.List<GameState.Motion> visible = server.getState().visibleMotionsFor(playerId);
         send(Protocol.HIDE_PLAYERS);
-        for (GameState.VisiblePlayer other : visible) {
+        for (GameState.Motion other : visible) {
             send(Protocol.POS + " " + other.id() + " " + other.row() + " " + other.col());
+            sendMotion(other, "STEP");
         }
     }
 
