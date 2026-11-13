@@ -27,7 +27,53 @@ public class MazePanel extends JPanel {
 
     private final char[][] view = new char[SIZE][SIZE];
     private int myRow, myCol;
+    private int[] centre;
+    private Runnable onFinalInteract = () -> {};
+
+    void setOnFinalInteract(Runnable action) { onFinalInteract = action; }
+
+    boolean finalPromptEligible() { return hasView && centre != null && finalCompleted < 3; }
+
+    // Invert the same camera projection used for drawing; clicks never choose a player position.
+
+    boolean finalCircleAt(int x, int y) {
+        if (!finalPromptEligible()) return false;
+        Insets insets = getInsets();
+        int width = getWidth() - insets.left - insets.right;
+        int height = getHeight() - insets.top - insets.bottom;
+        int side = Math.min(width, height);
+        if (side <= 0) return false;
+        double left = insets.left + (width - side) / 2.0;
+        double top = insets.top + (height - side) / 2.0;
+        double u = (x - left) / side, v = (y - top) / side;
+        double rim = freePosition == null ? 0 : FreeCamera.RIM_TILES / FreeCamera.VISIBLE_TILES;
+        if (u < rim || v < rim || u >= 1 - rim || v >= 1 - rim) return false;
+        double localX = u * SIZE, localY = v * SIZE;
+        if (freePosition != null) {
+            long now = System.nanoTime();
+            FreeCamera.Frame camera = FreeCamera.follow(freePosition.x(now), freePosition.y(now), myRow, myCol);
+            localX = u * FreeCamera.VISIBLE_TILES - camera.translateX(TILE) / TILE;
+            localY = v * FreeCamera.VISIBLE_TILES - camera.translateY(TILE) / TILE;
+        }
+        int row = (int) Math.floor(localY), col = (int) Math.floor(localX);
+        if (row < 0 || row >= SIZE || col < 0 || col >= SIZE) return false;
+        char kind = TileType.kind(view[row][col]);
+        return (kind == TileType.PATH || kind == TileType.FINAL_PUZZLE)
+                && com.convergence.common.FinaleCircle.contains(centre[0], centre[1],
+                        myCol - RADIUS + localX, myRow - RADIUS + localY);
+    }
+
+    public void setCentre(int row, int col) { centre = new int[]{row, col}; repaint(); }
+    public void clearCentre() { centre = null; repaint(); }
+
     private int myTeam;
+    private final int[] avatars = {0, 1};
+
+    public void setAvatar(int route, int avatar) {
+        new com.convergence.common.AvatarChoice(1, route, avatar);
+        avatars[route] = avatar; repaint();
+    }
+    int avatarForRoute(int route) { return avatars[route]; }
     private boolean hasView;
     private java.awt.image.BufferedImage terrain;
     private boolean terrainDirty = true;
@@ -48,7 +94,7 @@ public class MazePanel extends JPanel {
     // Animation histories never determine visibility; only the live server positions do.
 
     private boolean walking(long now) {
-        return walk.active(now) || freePosition != null && freePosition.active(now)
+        return gateAnimation.active(now) || walk.active(now) || freePosition != null && freePosition.active(now)
                 || mates.keySet().stream().anyMatch(id ->
                 mateWalk.containsKey(id) && mateWalk.get(id).active(now));
     }
@@ -84,8 +130,33 @@ public class MazePanel extends JPanel {
         return mateFacing.getOrDefault(id, PlayerFacing.DOWN);
     }
     private final Map<Integer, int[]> mates = new ConcurrentHashMap<>();
+    private record SceneActor(double footY, Runnable paint) { }
     private final JarIndicator jar = new JarIndicator();
+    private final FinalePresentation finale = new FinalePresentation();
+    private final javax.swing.Timer finaleTimer = new javax.swing.Timer(25, event -> {
+        repaint();
+        if (!finale.active(System.nanoTime()) && !this.exitReady) ((javax.swing.Timer) event.getSource()).stop();
+    });
     private int finalCompleted;
+    private boolean gateAuthorized;
+    private long gateCameraStarted;
+    double finalGateOpening(long now) { return gateAuthorized ? finale.gate(now) : 0; }
+    private boolean exitReady;
+    private int exitCount;
+    boolean exitPromptEligible() { return hasView && centre!=null && exitReady; }
+    int exitCount() { return exitCount; }
+    void setExitReady(int count) {
+        exitReady=true; exitCount=count;
+        if(isDisplayable()) finaleTimer.start();
+        repaint();
+    }
+    void openFinalGate(boolean animate) {
+        gateAuthorized=true; exitReady=false; stopMotion();
+        gateCameraStarted=animate ? System.nanoTime() : 0;
+        finale.openGate(animate,System.nanoTime());
+        if(isDisplayable()) finaleTimer.start();
+        repaint();
+    }
     private final KeyCollectionEffect keyEffect = new KeyCollectionEffect();
     private final javax.swing.Timer keyTimer = new javax.swing.Timer(25, event -> {
         repaint();
@@ -97,6 +168,22 @@ public class MazePanel extends JPanel {
     boolean keyPromptEligible() {
         return hasView && TileType.kind(view[RADIUS][RADIUS]) == TileType.KEY
                 && !keyEffect.covers(myRow, myCol, System.nanoTime());
+    }
+
+    boolean gatePromptEligible() {
+        if (!hasView) return false;
+        for (int[] delta : new int[][]{{-1, 0}, {1, 0}, {0, -1}, {0, 1}}) {
+            if (TileType.kind(view[RADIUS + delta[0]][RADIUS + delta[1]]) == TileType.GATE) return true;
+        }
+        return false;
+    }
+
+    private final GateOpeningAnimation gateAnimation = new GateOpeningAnimation();
+
+    public void gateOpened(int number) {
+        gateAnimation.start(number, System.nanoTime());
+        if (isDisplayable()) walkTimer.start();
+        repaint();
     }
 
     public void keyCollected(int route, int number) {
@@ -116,6 +203,7 @@ public class MazePanel extends JPanel {
 
     @Override
     public void removeNotify() {
+        finaleTimer.stop();
         keyTimer.stop();
         stopMotion();
         super.removeNotify();
@@ -134,6 +222,9 @@ public class MazePanel extends JPanel {
             @Override
             public void mousePressed(java.awt.event.MouseEvent e) {
                 requestFocusInWindow();
+                if (javax.swing.SwingUtilities.isLeftMouseButton(e) && finalCircleAt(e.getX(), e.getY())) {
+                    onFinalInteract.run();
+                }
             }
         });
     }
@@ -215,6 +306,29 @@ public class MazePanel extends JPanel {
         repaint();
     }
 
+    // New rounds discard old revisions and effects so fresh low-numbered motion is accepted.
+
+    void resetRound() {
+        stopMotion();
+        clearPlayers();
+        ownMotionVersion = -1;
+        freePosition = null;
+        hasView = false;
+        centre = null;
+        facing = PlayerFacing.DOWN;
+        finalCompleted = 0;
+        gateAuthorized=false; gateCameraStarted=0; exitReady=false; exitCount=0;
+        jar.setProgress(0);
+        finale.update(0, false, System.nanoTime());
+        finaleTimer.stop();
+        keyTimer.stop();
+        keyEffect.reset();
+        gateAnimation.clear();
+        for (char[] row : view) java.util.Arrays.fill(row, TileType.WALL);
+        terrainDirty = true;
+        repaint();
+    }
+
     public void clearPlayers() {
         mates.clear();
         freeMates.clear();
@@ -233,28 +347,27 @@ public class MazePanel extends JPanel {
         repaint();
     }
 
-    public void setFinalProgress(int completed) {
-        if (completed >= 3) stopMotion();
+    public void setFinalProgress(int completed) { setFinalProgress(completed, false); }
+
+    public void setFinalProgress(int completed, boolean animate) {
+        // A full jar arms the arrival seal; movement stops only when the gate is authorized.
         finalCompleted = Math.max(0, Math.min(3, completed));
         jar.setProgress(completed);
+        finale.update(completed, animate, System.nanoTime());
+        if (isDisplayable() && finale.active(System.nanoTime())) finaleTimer.start();
         repaint();
     }
 
     // Decorate only a visible floor beside F, without hiding either player's marker.
 
     private void paintFinalJar(Graphics2D graphics) {
-        for (int row = 0; row < SIZE; row++) for (int col = 0; col < SIZE; col++) {
-            if (view[row][col] != TileType.FINAL_PUZZLE) continue;
-            for (int[] offset : new int[][]{{0, 1}, {0, -1}, {-1, 0}, {1, 0}}) {
-                int r = row + offset[0], c = col + offset[1];
-                if (r < 0 || r >= SIZE || c < 0 || c >= SIZE
-                        || view[r][c] != TileType.PATH || r == RADIUS && c == RADIUS) continue;
-                boolean occupied = mates.values().stream().anyMatch(position ->
-                        position[0] == myRow + r - RADIUS && position[1] == myCol + c - RADIUS);
-                if (occupied) continue;
-                jar.paint(graphics, c * TILE, r * TILE, TILE);
-                return;
-            }
+        if (centre == null) return;
+        int row = centre[0] - myRow + RADIUS + com.convergence.common.FinaleLayout.JAR_ROW_OFFSET;
+        int col = centre[1] - myCol + RADIUS + com.convergence.common.FinaleLayout.JAR_COL_OFFSET;
+        if (row >= 0 && row < SIZE && col >= 0 && col < SIZE
+                && TileType.kind(view[row][col]) == TileType.PATH) {
+            jar.paint(graphics, (int) Math.round((col + com.convergence.common.FinaleLayout.JAR_X_SHIFT) * TILE),
+                    row * TILE, (int)Math.round(TILE * com.convergence.common.FinaleLayout.JAR_SCALE), finale.fill(System.nanoTime()));
         }
     }
 
@@ -304,6 +417,13 @@ public class MazePanel extends JPanel {
                 long now = System.nanoTime();
                 FreeCamera.Frame camera = FreeCamera.follow(freePosition.x(now),
                         freePosition.y(now), myRow, myCol);
+                if(gateAuthorized) {
+                    double t=gateCameraStarted==0 ? 1 : Math.max(0,Math.min(1,
+                            (now-gateCameraStarted)/700_000_000.0));
+                    double ease=t*t*(3-2*t);
+                    // Reveal the complete upright gate within the same received five rows.
+                    camera=new FreeCamera.Frame(camera.x(),Math.max(FreeCamera.VISIBLE_TILES/2-FreeCamera.RIM_TILES,camera.y()-.25*ease));
+                }
                 double zoom = SIZE / FreeCamera.VISIBLE_TILES;
                 grid.scale(zoom, zoom);
                 grid.translate(camera.translateX(TILE), camera.translateY(TILE));
@@ -336,7 +456,7 @@ public class MazePanel extends JPanel {
         // Artwork identifies keys and checkpoints; numbers stay in server metadata and hints.
 
         if (kind == TileType.KEY || kind == TileType.CLUE || kind == TileType.CHOICE
-                || kind == TileType.GATE || kind == TileType.FINAL_PUZZLE
+                || kind == TileType.GATE || kind == TileType.OPEN_GATE || kind == TileType.FINAL_PUZZLE
                 || kind == TileType.TRAP) {
             return null;
         }
@@ -424,7 +544,20 @@ public class MazePanel extends JPanel {
             MazeObjectRenderer.paint(g, view[row][col], col * TILE, row * TILE, TILE);
 
         }
-        GateSceneRenderer.paint(g, view, TILE, finalCompleted == 3);
+        if (centre == null) CentreGroundRenderer.paint(g, view, TILE);
+        else CentreGroundRenderer.paint(g, view, TILE,
+                centre[0] - myRow + RADIUS, centre[1] - myCol + RADIUS);
+        if(centre!=null) {
+            FinaleEnclosure.paint(g,view,centre[0]-myRow+RADIUS,centre[1]-myCol+RADIUS,TILE,false);
+            if(exitReady) FinaleEnclosure.paintExit(g,view,centre[0]-myRow+RADIUS,centre[1]-myCol+RADIUS,TILE);
+        }
+        GateSceneRenderer.paint(g, view, TILE, gateAuthorized,
+                number -> gateAnimation.progress(number, System.nanoTime()),
+                finalGateOpening(System.nanoTime()), centre == null);
+        if (centre != null) {
+            FinalGateBoundaryRenderer.paint(g, view, centre[0] - myRow + RADIUS,
+                    centre[1] - myCol + RADIUS, TILE, finalGateOpening(System.nanoTime()));
+        }
         for (int row = 0; row < SIZE; row++) for (int col = 0; col < SIZE; col++) {
             String label = labelFor(view[row][col]);
             if (label != null && !playerOnTile(row, col)) {
@@ -438,10 +571,9 @@ public class MazePanel extends JPanel {
                 drawLabel(g, label, row, col);
             }
         }
-        paintFinalJar(g);
+        // Feet determine whether a player belongs behind or in front of the solid pedestal.
 
-        // Only server-supplied positions are drawn; the two-player contract identifies the other route.
-
+        java.util.List<SceneActor> actors = new java.util.ArrayList<>();
         boolean sharedTile = false;
         for (var mate : mates.entrySet()) {
             int[] m = mate.getValue();
@@ -457,28 +589,38 @@ public class MazePanel extends JPanel {
                         ? mateWalk.get(mate.getKey()).frame(now) : -1;
                 FreePosition position = freeMates.get(mate.getKey());
                 if (position != null) {
-                    PlayerSpriteRenderer.paintFree(g, otherTeam,
-                            (position.x(now) - myCol + RADIUS) * TILE,
-                            (position.y(now) - myRow + RADIUS) * TILE,
-                            TILE, teammateFacing(mate.getKey()), frame);
+                    double footX = (position.x(now) - myCol + RADIUS) * TILE;
+                    double footY = (position.y(now) - myRow + RADIUS) * TILE;
+                    actors.add(new SceneActor(footY, () -> PlayerSpriteRenderer.paintFree(g, avatars[otherTeam],
+                            footX, footY, TILE, teammateFacing(mate.getKey()), frame)));
                 } else {
-                    PlayerSpriteRenderer.paint(g, otherTeam, dc * TILE, dr * TILE, TILE,
-                            overlap ? (otherTeam == 0 ? -1 : 1) : 0, teammateFacing(mate.getKey()), frame);
+                    actors.add(new SceneActor((dr + .89) * TILE, () ->
+                            PlayerSpriteRenderer.paint(g, avatars[otherTeam], dc * TILE, dr * TILE, TILE,
+                                    overlap ? (otherTeam == 0 ? -1 : 1) : 0, teammateFacing(mate.getKey()), frame)));
                 }
             }
         }
         if (hasView && TileType.kind(view[RADIUS][RADIUS]) != TileType.WALL) {
             long now = System.nanoTime();
             if (freePosition != null) {
-                PlayerSpriteRenderer.paintFree(g, myTeam,
-                        (freePosition.x(now) - myCol + RADIUS) * TILE,
-                        (freePosition.y(now) - myRow + RADIUS) * TILE,
-                        TILE, facing, walk.frame(now));
+                double footX = (freePosition.x(now) - myCol + RADIUS) * TILE;
+                double footY = (freePosition.y(now) - myRow + RADIUS) * TILE;
+                actors.add(new SceneActor(footY, () -> PlayerSpriteRenderer.paintFree(g, avatars[myTeam],
+                        footX, footY, TILE, facing, walk.frame(now))));
             } else {
-                PlayerSpriteRenderer.paint(g, myTeam, RADIUS * TILE, RADIUS * TILE, TILE,
-                        sharedTile ? (myTeam == 0 ? -1 : 1) : 0, facing, walk.frame(now));
+                int slot = sharedTile ? (myTeam == 0 ? -1 : 1) : 0;
+                actors.add(new SceneActor((RADIUS + .89) * TILE, () ->
+                        PlayerSpriteRenderer.paint(g, avatars[myTeam], RADIUS * TILE, RADIUS * TILE, TILE,
+                                slot, facing, walk.frame(now))));
             }
         }
+        actors.add(new SceneActor(centre == null ? Double.NEGATIVE_INFINITY
+                : (centre[0] - myRow + RADIUS + com.convergence.common.FinaleLayout.JAR_ROW_OFFSET + .94 * com.convergence.common.FinaleLayout.JAR_SCALE) * TILE, () -> paintFinalJar(g)));
+        actors.sort(java.util.Comparator.comparingDouble(SceneActor::footY));
+        actors.forEach(actor -> actor.paint().run());
+        if(centre!=null) FinaleEnclosure.paint(g,view,centre[0]-myRow+RADIUS,
+                centre[1]-myCol+RADIUS,TILE,true);
+
         // Draw held keys last, so the character cannot hide them. Clip to the maze viewport.
 
         Graphics2D floating = (Graphics2D) g.create();

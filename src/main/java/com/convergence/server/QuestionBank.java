@@ -74,7 +74,10 @@ public class QuestionBank {
     // Optional guidance belongs to this service, separate from the cross-player route hints.
 
     public synchronized String hint(Question question) {
-        return question == null ? "" : hints.getOrDefault(question.text, "");
+        if (question == null || question.answer.trim().matches("[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)")) {
+            return "";
+        }
+        return hints.getOrDefault(question.text, "");
     }
 
     private Map<String, String> loadHints() throws IOException {

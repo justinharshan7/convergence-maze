@@ -1,0 +1,8 @@
+{
+  "tool": "built-in image_gen",
+  "assets": {
+    "vine-fences.png": "Two symmetrical gold ornamental fence arcs with vines/flowers from approved reference, transparent, with equal east/west openings; remove all other content.",
+    "slender-elixir.png": "Approved crowned elixir jar isolated, slender proportions, empty glass chamber for animated purple fill, transparent."
+  },
+  "reference": "exec-f9ab1d60-37b2-4ce1-b83c-952edf12fe4e.png"
+}

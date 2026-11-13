@@ -46,6 +46,11 @@ public class FinalPuzzleTest {
             assertEquals("COLLECTED", state.answer(player.id, q.id(),
                     KeyProgressTest.solution(q.text())).status());
         }
+        for (int gate = 1; gate <= 3; gate++) {
+            if (missingKey == 0 || (missingKey - 1) / 3 + 1 != gate) {
+                KeyProgressTest.openGate(state, maze, player, gate);
+            }
+        }
     }
 
     private void centre(Player a, Player b) {
@@ -116,13 +121,17 @@ public class FinalPuzzleTest {
             assertEquals(snapshot, state.interact(a.id).finale());
             var result = state.answer(progress % 2 == 0 ? a.id : b.id, snapshot.token(),
                     "  " + correct.toUpperCase(Locale.ROOT) + "  ");
-            assertEquals(progress == 2 ? "FINAL_WON" : "FINAL_ADVANCED", result.status());
+            assertEquals(progress == 2 ? "FINAL_COMPLETE" : "FINAL_ADVANCED", result.status());
             assertEquals(progress + 1, result.finale().completed());
             assertEquals(progress == 2 ? "FINISHED" : "STALE",
                     state.answer(b.id, snapshot.token(), correct).status());
             snapshot = result.finale();
         }
         assertEquals(3, prompts.size());
+        assertTrue(state.elixirComplete()); assertFalse(state.isWon());
+        assertFalse(state.activateFinalGate());
+        a.row=5; a.col=23; b.row=5; b.col=23;
+        assertTrue(state.activateFinalGate());
         assertTrue(state.isWon());
         assertEquals(GameState.Outcome.WON, state.outcome());
         assertFalse(state.move(a.id, "LEFT"));

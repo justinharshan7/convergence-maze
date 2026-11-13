@@ -1,0 +1,15 @@
+{
+  "tool": "built-in imagegen",
+  "assets": [
+    {
+      "file": "garden-menu.png",
+      "source": "approved main-menu concept from planning chat",
+      "prompt": "Edit this reference into a CLEAN GAME MENU BACKGROUND asset. Preserve its lush moonlit dark ruined garden, charcoal stone path, arch ruins, vines, subtle pumpkins, half-buried bones, painterly detail and lighting. REMOVE ALL text, titles, borders, panels, cards, buttons, logos and ALL three people. Fill the entire formerly covered central region with a coherent empty charcoal stone garden courtyard and darker subtle background foliage, keep centre calm and low contrast for real UI widgets that will be drawn later. No writing or ornamental UI elements anywhere. Full-bleed landscape 16:9. This is an asset for an actual Java game, not a screenshot of UI. No additional characters."
+    },
+    {
+      "file": "garden-victory.png",
+      "source": "approved ending-screen concept from planning chat",
+      "prompt": "Edit into a clean victory-screen BACKGROUND asset, landscape 16:9. Keep this painterly dark ruined garden, moonlight, lush deep-green vines, charcoal stone courtyard, OPEN GOLDEN GATE with soft golden mist beyond (no explorable world), and the full reddish-purple glass elixir on its side plinth. REMOVE ALL text, logos, interface panels, all borders, badges, buttons, captions and BOTH human characters. Fill removed areas naturally with courtyard, archway, subtle moonlit foliage. Leave spacious low-contrast dark upper third for live text drawn by the application; lower foreground empty for real buttons. No writing anywhere, no baked-in UI, no new characters. Preserve the tasteful atmospheric 2D game style and lighting."
+    }
+  ]
+}

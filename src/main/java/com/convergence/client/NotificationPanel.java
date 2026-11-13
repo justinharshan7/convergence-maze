@@ -15,5 +15,7 @@ public class NotificationPanel extends JPanel {
         setMinimumSize(new Dimension(0, 80));
     }
 
+    void clear() { history.clear(); }
+
     public void addMessage(String line) { history.addMessage(line); }
 }

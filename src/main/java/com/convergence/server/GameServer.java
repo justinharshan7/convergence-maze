@@ -31,11 +31,13 @@ public class GameServer implements GameServerPort {
     private final List<ClientHandler> clients = new CopyOnWriteArrayList<>();
     private volatile GameState state;
     private final boolean devShortcuts;
+    private final boolean devFinalePreview;
     private final ClockControl clock = new ClockControl(this::newTimer);
     private final NetworkCoordinator net;
     private final Object finalLock = new Object();
     private int publishedFinalProgress = -1;
     private boolean publishedVictory;
+    private int publishedExitCount = -1;
     private volatile ServerSocket serverSocket;
 
     public GameServer() { this(Protocol.PORT); }
@@ -48,6 +50,12 @@ public class GameServer implements GameServerPort {
     }
 
     public GameServer(int port, boolean devShortcuts, NetworkCoordinator.Options netOptions) {
+        this(port, devShortcuts, netOptions, false);
+    }
+
+    public GameServer(int port, boolean devShortcuts, NetworkCoordinator.Options netOptions,
+                      boolean devFinalePreview) {
+        this.devFinalePreview = devFinalePreview;
         this.port = port;
         this.devShortcuts = devShortcuts;
         this.state = new GameState(loadBank(devShortcuts));
@@ -76,7 +84,7 @@ public class GameServer implements GameServerPort {
         ServerOptions options = ServerOptions.parse(args);
         NetworkCoordinator.Options net = NetworkCoordinator.Options.defaults()
                 .withHeartbeatTimeout(options.heartbeatTimeoutSeconds() * 1000L);
-        new GameServer(options.port(), options.devShortcuts(), net).start();
+        new GameServer(options.port(), options.devShortcuts(), net, options.devFinalePreview()).start();
     }
 
     /** Binds and then serves on this thread (blocks until stop()). */
@@ -95,6 +103,10 @@ public class GameServer implements GameServerPort {
             serverSocket = new ServerSocket(port);
         } catch (BindException e) {
             throw new ConnectionException(NetError.PORT_IN_USE, "port " + port, e);
+        }
+        if (devFinalePreview) {
+            System.out.println("WARNING: TEST MODE --dev-finale-preview enabled. "
+                    + "Both Ready players begin at the centre. Disable for normal play and assessment.");
         }
         if (devShortcuts) {
             System.out.println("WARNING: TEST MODE --dev-shortcuts enabled. "
@@ -152,22 +164,42 @@ public class GameServer implements GameServerPort {
     // Serialise final frames and discard delayed snapshots that would regress shared progress.
 
     public void publishFinal(FinalPuzzle.Snapshot snapshot) {
-        boolean victory = false;
         synchronized (finalLock) {
-            if (getTimer().isFinished()) return;
+            FinalPuzzle.Snapshot current=state.finalSnapshot();
+            if (current==null || !snapshot.sessionId().equals(current.sessionId())
+                    || snapshot.completed()>current.completed() || getTimer().isFinished()) return;
             if (snapshot.completed() < publishedFinalProgress || publishedVictory) return;
             publishedFinalProgress = snapshot.completed();
             sendFinal(GameLines.finalProgress(snapshot));
             if (snapshot.won()) {
                 clock.stop();
-                publishedVictory = true;
-                victory = true;
-                sendFinal(GameLines.win(snapshot));
+                sendFinal(GameLines.finalExit(state));
+                publishedExitCount = state.finalExitCount();
             } else {
-                sendFinal(GameLines.finalPuzzle(snapshot));
+                for (ClientHandler client : clients) {
+                    if (!client.isJoined()) continue;
+                    client.send(GameLines.finalPuzzle(snapshot));
+                    client.send(GameLines.hintAvailability(state, client.getPlayerId(), snapshot.token()));
+                }
             }
         }
-        if (victory) net.roundEnded(RoundOutcome.WIN);
+    }
+
+    /** The completed jar arms the seal; only both server positions open the gate once. */
+    public void refreshFinalExit() {
+        boolean victory=false;
+        synchronized(finalLock) {
+            if (!state.elixirComplete() || publishedVictory || !net.gameplayAllowed()) return;
+            int count=state.finalExitCount();
+            if (count!=publishedExitCount) {
+                publishedExitCount=count; sendFinal(GameLines.finalExit(state));
+            }
+            if (state.activateFinalGate()) {
+                publishedVictory=true; victory=true; clock.stop();
+                sendFinal(GameLines.win(state.finalSnapshot()));
+            }
+        }
+        if(victory) net.roundEnded(RoundOutcome.WIN);
     }
 
     // Unjoined sockets must not receive shared-session prompts or outcomes.
@@ -234,17 +266,30 @@ public class GameServer implements GameServerPort {
         state.setConnected(playerId, connected);
     }
 
-    @Override public void beginRound() { clock.start(); }
+    @Override public void beginRound() {
+        if (devFinalePreview) {
+            state.prepareDevelopmentFinale();
+            for (ClientHandler client : clients) client.sendFreshRound();
+            sendToPlayers(Protocol.INTERACTION
+                    + " - DEV_PREVIEW TEST MODE: routes completed; press E on F for the final trial.");
+            refreshVisibility();
+        }
+        clock.start();
+    }
 
     @Override public void pauseRound() { clock.pause(); }
 
-    @Override public void resumeRound() { clock.resume(); }
+    @Override public void resumeRound() {
+        clock.resume();
+        if (state.elixirComplete()) { clock.stop(); refreshFinalExit(); }
+    }
 
     @Override public void resetRound() {
         synchronized (finalLock) {
             state = FreshRound.rebuild(() -> new GameState(loadBank(devShortcuts)), net.sessions());
             publishedFinalProgress = -1;
             publishedVictory = false;
+            publishedExitCount = -1;
         }
         clock.reset();
         for (ClientHandler client : clients) client.sendFreshRound();

@@ -21,8 +21,8 @@ public class QuestionHintTest {
                     .filter(q -> q.text.equals(question.text())).findFirst().orElseThrow();
             for (int retry = 0; retry < 3; retry++) {
                 var hint = state.questionHint(me.id, question.id());
-                assertEquals("QUESTION_HINT", hint.status());
-                assertEquals(bank.hint(expected), hint.text());
+                assertEquals(bank.hint(expected).isBlank() ? "UNAVAILABLE" : "QUESTION_HINT", hint.status());
+                if (!bank.hint(expected).isBlank()) assertEquals(bank.hint(expected), hint.text());
                 assertEquals(question, state.interact(me.id));
                 assertEquals(before, state.viewFor(me.id));
                 assertFalse(state.gateOpen(me.team, (n - 1) / 3 + 1));
@@ -33,7 +33,7 @@ public class QuestionHintTest {
         }
     }
 
-    @Test public void staleOffTileDisconnectedAndClueRequestsNeverRevealGuidance() throws Exception {
+    @Test public void staleOffTileAndDisconnectedRequestsCannotRevealGuidance() throws Exception {
         GameState state = new GameState();
         Player a = state.addPlayer("A"); state.addPlayer("B");
         assertEquals("STALE", state.questionHint(999, "forged").status());
@@ -49,7 +49,7 @@ public class QuestionHintTest {
         MapObject clue = maze.object(0, TileType.CLUE, 1);
         a.row = clue.row(); a.col = clue.col();
         var clueQuestion = state.interact(a.id);
-        assertEquals("UNAVAILABLE", state.questionHint(a.id, clueQuestion.id()).status());
+        assertEquals("QUESTION_HINT", state.questionHint(a.id, clueQuestion.id()).status());
         assertEquals(clueQuestion, state.interact(a.id));
         assertFalse(state.checkpointFor(a.id).submitted());
     }
@@ -62,6 +62,10 @@ public class QuestionHintTest {
             player.row = key.row(); player.col = key.col();
             var q = state.interact(player.id);
             state.answer(player.id, q.id(), KeyProgressTest.solution(q.text()));
+        }
+        a.row = 6; a.col = 23; b.row = 6; b.col = 24;
+        for (Player player : List.of(a, b)) for (int gate = 1; gate <= 3; gate++) {
+            KeyProgressTest.openGate(state, maze, player, gate);
         }
         a.row = 6; a.col = 23; b.row = 6; b.col = 24;
         var first = state.interact(a.id).finale();

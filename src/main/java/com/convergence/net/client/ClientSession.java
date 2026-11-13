@@ -34,6 +34,7 @@ public final class ClientSession {
     private volatile LobbyState lobby;
     private volatile long latencyMillis = -1;
     private volatile boolean rejected;   // FULL: never try to reconnect
+    private RoundOutcome deliveredOutcome;   // listener thread: replay must not restart victory UI
 
     public ClientSession() {
         dispatcher
@@ -60,7 +61,10 @@ public final class ClientSession {
                     lobby = state;
                     listeners.forEach(l -> l.onLobby(state));
                 })
-                .on(NetProtocol.START, (none, m) -> listeners.forEach(NetEventListener::onRoundStarted))
+                .on(NetProtocol.START, (none, m) -> {
+                    deliveredOutcome = null;
+                    listeners.forEach(NetEventListener::onRoundStarted);
+                })
                 .on(NetProtocol.PAUSE, (none, m) -> {
                     int seconds = m.argInt(0, 0);
                     listeners.forEach(l -> l.onPaused(seconds));
@@ -73,9 +77,15 @@ public final class ClientSession {
                 .on(NetProtocol.RESUME, (none, m) -> listeners.forEach(NetEventListener::onResumed))
                 .on(NetProtocol.ROUND_END, (none, m) -> {
                     RoundOutcome outcome = RoundOutcome.parse(m.arg(0));
-                    if (outcome != null) listeners.forEach(l -> l.onRoundEnded(outcome));
+                    if (outcome != null && outcome != deliveredOutcome) {
+                        deliveredOutcome = outcome;
+                        listeners.forEach(l -> l.onRoundEnded(outcome));
+                    }
                 })
-                .on(NetProtocol.RESTART, (none, m) -> listeners.forEach(NetEventListener::onReturnedToLobby));
+                .on(NetProtocol.RESTART, (none, m) -> {
+                    deliveredOutcome = null;
+                    listeners.forEach(NetEventListener::onReturnedToLobby);
+                });
     }
 
     // ======================= For the UI =======================

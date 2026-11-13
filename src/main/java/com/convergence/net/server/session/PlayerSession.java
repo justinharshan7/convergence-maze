@@ -16,6 +16,8 @@ public final class PlayerSession {
     private final String name;
     private final String token;
 
+    private int avatar;
+    private boolean avatarsEnabled;
     private boolean connected;
     private boolean ready;
     private boolean synced = true;   // false while a restored client has not confirmed SYNCED
@@ -26,9 +28,29 @@ public final class PlayerSession {
     PlayerSession(int playerId, int team, String name, String token) {
         this.playerId = playerId;
         this.team = team;
+        this.avatar = team;
         this.name = name;
         this.token = token;
     }
+
+    // Selection belongs to the session, so reconnect and Play Again retain it.
+
+    public synchronized void reserveAvatar(int value) {
+        if (value < 0 || value >= com.convergence.common.AvatarChoice.COUNT) {
+            throw new IllegalArgumentException("Unknown avatar");
+        }
+        avatar = value;
+    }
+
+    public synchronized void selectAvatar(int value) {
+        if (value < 0 || value >= com.convergence.common.AvatarChoice.COUNT) {
+            throw new IllegalArgumentException("Unknown avatar");
+        }
+        avatar = value;
+        avatarsEnabled = true;
+    }
+    public synchronized int avatar() { return avatar; }
+    public synchronized boolean avatarsEnabled() { return avatarsEnabled; }
 
     public int playerId() { return playerId; }
     public int team() { return team; }

@@ -17,7 +17,7 @@ Exact messages, phases, permissions and UI callbacks: **[CONTRACT.md](CONTRACT.m
 | 6 Round lifecycle | Done: `ROUND_END`, explicit `RETURN_LOBBY`, fresh round, Ready cleared; no automatic restart |
 | 7 Gameplay permissions | Done: STEP, MOVE, INTERACT, ANSWER, REQUEST_HINT gated; STOP, CANCEL, CHAT allowed |
 | 8 Hand-off | This file + CONTRACT.md |
-| UI (lobby screen, menus) | Harshan. Until then: `DevLobbyLauncher` |
+| UI (lobby screen, menus) | Harshan: MenuWindow / GamePanel integration on the menu UI branch; live checks pending |
 
 ## Structure
 
@@ -45,8 +45,9 @@ one countdown thread while paused, one listener thread per client that also reco
 
 ## Running
 
-Until Harshan's lobby screen exists, use the developer launcher (normal game window plus a small
-Network window with seats, Ready and Return-to-lobby):
+Normal play uses `com.convergence.client.ClientMain`: Main Menu, Host/Join, Ready Lobby,
+Game and Result. The developer launcher remains available for backend diagnostics
+(normal game window plus a small Network window with seats, Ready and Return-to-lobby):
 
 ```powershell
 mvn -q compile
@@ -58,7 +59,7 @@ java -cp target/classes com.convergence.net.client.ui.DevLobbyLauncher 127.0.0.1
 
 A separate server still works: `java -cp target/classes com.convergence.server.GameServer`
 (options `[port] [--dev-shortcuts] [--heartbeat-timeout=SECONDS]`).
-**A plain `ClientMain` cannot press Ready, so its game stays in the lobby.**
+**ClientMain now exposes Ready through the menu lobby.** Optional IP/name arguments prefill the form.
 
 ## Tests (all run with `mvn verify`)
 
@@ -73,11 +74,14 @@ A separate server still works: `java -cp target/classes com.convergence.server.G
 
 ## Known limitations
 
-- No live Swing or two-laptop tests have been run by me; `GameWindow` does not react to
-  `LOBBY`/`START`/`PAUSE`/`RESTART` until the lobby UI is integrated (it ignores them).
-- After a fresh round, `GameWindow` keeps its `roundEnded` flag and ignores the new `VIEW`
-  until the UI resets on `onReturnedToLobby`.
-- The restore batch repeats retained `HINT` lines, so the current window shows them again.
+- Live Swing and two-laptop acceptance checks remain pending for the integrated menu UI.
+- GamePanel now consumes lifecycle callbacks and clears old outcome/motion state on
+  `onReturnedToLobby`; component and production-backend UI tests cover a repeated round.
+- The restore batch repeats retained `HINT` lines; GamePanel shows previously missed hints
+  once and suppresses exact duplicates, clearing the display history for a fresh round.
+- Reconnection into LOBBY replays a private reset before state restoration. Reconnection
+  into ENDED replays the authoritative outcome before lobby status; repeated results
+  do not restart victory presentation. Same-round PAUSED recovery sends no reset.
 - After `RECOVERY_FAILED` the absent player's seat stays reserved (GameState cannot remove a
   player); they can still return with their token. If they never do, restart the host.
 - Tokens live in client memory: a client that restarts its program cannot recover its seat.

@@ -8,6 +8,15 @@ import java.awt.*;
 final class WizardPortrait extends JComponent {
     enum Reaction { NEUTRAL, CORRECT, WRONG, SUBMITTED }
     private Reaction reaction = Reaction.NEUTRAL;
+    private boolean gatekeeper;
+    private boolean finale;
+    private boolean victory;
+
+    void victory(boolean value) { victory = value; repaint(); }
+
+    void finale(boolean value) { finale = value; repaint(); }
+
+    void gatekeeper(boolean value) { gatekeeper = value; repaint(); }
     private long appeared;
 
     void react(Reaction next) {
@@ -47,7 +56,9 @@ final class WizardPortrait extends JComponent {
             double elapsed = appeared == 0 ? 2 : (System.nanoTime() - appeared) / 1_000_000_000.0;
             g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
                     RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-            var image = switch (reaction) {
+            var image = gatekeeper ? GatekeeperAssets.PORTRAIT
+                    : finale ? (victory ? WizardAssets.VICTORY : WizardAssets.FRONT)
+                    : switch (reaction) {
                 case CORRECT -> WizardAssets.PLEASED;
                 case WRONG -> WizardAssets.STERN;
                 default -> WizardAssets.PORTRAIT;
@@ -61,7 +72,7 @@ final class WizardPortrait extends JComponent {
             g.drawImage(image, x, y, width, height, null);
             g.setComposite(AlphaComposite.SrcOver);
             String feedback = switch (reaction) {
-                case CORRECT -> "Correct! Well done.";
+                case CORRECT -> gatekeeper ? "Passage granted." : "Correct! Well done.";
                 case WRONG -> "Wrong - try again.";
                 case SUBMITTED -> "Clue submitted.";
                 default -> "";

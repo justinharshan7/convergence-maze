@@ -34,6 +34,7 @@ public class ClientHandler implements Runnable {
     private volatile int generation;
     private volatile boolean joined;
     private String lastBlockedNotice;
+    private String lastCentre;
     private GameState.Checkpoint lastCheckpoint = new GameState.Checkpoint(0, false, false, true);
 
     public ClientHandler(Socket socket, GameServer server) {
@@ -142,6 +143,7 @@ public class ClientHandler implements Runnable {
                 }
                 if (!moved) notifyBlockedCheckpoint(rest);
                 refreshCheckpoint();
+                server.refreshFinalExit();
                 break;
             }
             case Protocol.CHAT: {
@@ -211,6 +213,7 @@ public class ClientHandler implements Runnable {
         if (!step.moved()) {
             if (!direction.equals("STOP")) notifyBlockedCheckpoint(direction);
             sendMotion(playerId, step.snapped() ? "SNAP" : "HOLD");
+            server.refreshFinalExit();
             return;
         }
         lastBlockedNotice = null;
@@ -228,6 +231,7 @@ public class ClientHandler implements Runnable {
         if (step.tileChanged()) server.refreshVisibility();
         else server.refreshMotion();
         refreshCheckpoint();
+        server.refreshFinalExit();
     }
 
     private void sendView() {
@@ -281,21 +285,26 @@ public class ClientHandler implements Runnable {
         }
         if (result.status().equals("QUESTION")) {
             send(Protocol.QUESTION + " " + result.id() + " " + result.kind() + " " + result.text());
+            send(GameLines.hintAvailability(server.getState(), playerId, result.id()));
             return;
         }
         send(Protocol.INTERACTION + " " + result.id() + " " + result.status() + " " + result.text());
         if (result.finale() != null) server.publishFinal(result.finale());
+        if (result.status().equals("EXIT_READY")) {
+            send(GameLines.finalExit(server.getState()));
+            server.refreshFinalExit();
+        }
         if (result.hint() != null) {
             server.sendToTeam(result.hint().recipientRoute(), GameLines.hint(result.hint()));
         }
         if (result.status().equals("COLLECTED")) {
             server.sendToTeam(result.team(), Protocol.KEY_FOUND + " " + result.team() + " " + result.key());
-            if (result.gateOpened()) {
-                server.sendToTeam(result.team(),
-                        Protocol.GATE_OPEN + " " + result.team() + " " + result.openedGate());
-            }
         }
-        if (result.status().equals("COLLECTED") || result.hint() != null) {
+        if (result.gateOpened()) {
+            server.sendToTeam(result.team(),
+                    Protocol.GATE_OPEN + " " + result.team() + " " + result.openedGate());
+        }
+        if (result.status().equals("COLLECTED") || result.gateOpened() || result.hint() != null) {
             Player p = server.getState().getPlayer(playerId);
             send(Protocol.VIEW + " " + p.row + " " + p.col + " "
                     + server.getState().viewFor(playerId));
@@ -319,6 +328,7 @@ public class ClientHandler implements Runnable {
     /** After a fresh round: new identity view, full time, cleared checkpoint for this player. */
     public synchronized void sendFreshRound() {
         if (!joined) return;
+        lastCentre = null;
         lastBlockedNotice = null;
         GameState state = server.getState();
         Player me = state.getPlayer(playerId);
@@ -345,6 +355,10 @@ public class ClientHandler implements Runnable {
     /** Called after movement to both add visible partners and clear stale centre positions. */
     public synchronized void refreshVisiblePlayers() {
         if (!joined) return;
+        var centre = server.getState().centreForPlayer(playerId);
+        String scene = centre == null ? Protocol.CENTRE + " -"
+                : Protocol.CENTRE + " " + centre.row() + " " + centre.col();
+        if (!scene.equals(lastCentre)) { send(scene); lastCentre = scene; }
         java.util.List<GameState.Motion> visible = server.getState().visibleMotionsFor(playerId);
         send(Protocol.HIDE_PLAYERS);
         for (GameState.Motion other : visible) {

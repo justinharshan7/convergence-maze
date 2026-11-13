@@ -11,6 +11,8 @@ final class WizardAssets {
     static final BufferedImage PORTRAIT = load("wizard-riddle-keeper.png", 640);
     static final BufferedImage PLEASED = load("wizard-correct.png", 640);
     static final BufferedImage STERN = load("wizard-wrong.png", 640);
+    static final BufferedImage FRONT = load("wizard-front.png", 640);
+    static final BufferedImage VICTORY = load("wizard-victory.png", 640);
     static final BufferedImage SCROLL = load("parchment-scroll.png", 640);
 
     private WizardAssets() {}

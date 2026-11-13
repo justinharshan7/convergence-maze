@@ -9,16 +9,17 @@ import java.util.Map;
 
 /**
  * OWNER: Harshan. Authoritative two-player map exploration foundation.
- * TODO: round phases, coordinated disconnect pause/recovery and complete reset.
- * Each group of three keys unlocks only its own route's corresponding gate.
+ * Each group of three keys can be offered at its own route's corresponding gate.
  */
 public class GameState {
     private final Maze maze = Maze.load();
+    private final MapObject finaleLocation = maze.object(Maze.SHARED, TileType.FINAL_PUZZLE, 0);
     private final Map<Integer, Player> players = new HashMap<>();
     private int nextId = 1;
     private final QuestionBank bank;
     private final FinalPuzzle finalPuzzle;
     private final Map<String, QuestionBank.Question> assignments = new HashMap<>();
+    private final java.util.Set<String> openedGates = new java.util.HashSet<>();
     private final java.util.Set<String> collected = new java.util.HashSet<>();
     private final java.util.Set<String> consumedClues = new java.util.HashSet<>();
     private final java.util.Set<Integer> connectedPlayers = new java.util.HashSet<>();
@@ -27,6 +28,7 @@ public class GameState {
     private final java.util.Set<Integer> freePlayers = new java.util.HashSet<>();
     private final Map<Integer, Long> lastStep = new HashMap<>();
     private long nextQuestion = 1;
+    private boolean finalGateOpened;
     private record Pending(String id, MapObject object) {}
     public record Hint(String clueId, int recipientRoute, int choice, String direction) {}
     public record Interaction(String id, String status, String text, int team, int key,
@@ -38,10 +40,10 @@ public class GameState {
             this(id, status, text, team, key, gateOpened, kind, hint, null);
         }
 
-        // Identify the gate unlocked by this reward; zero means no gate opened.
+        // Gate offerings carry their gate number; key rewards never open a gate.
 
         public int openedGate() {
-            return gateOpened ? gateForKey(key) : 0;
+            return gateOpened ? (kind.equals("GATE") ? key : gateForKey(key)) : 0;
         }
     }
 
@@ -82,9 +84,17 @@ public class GameState {
         return (keyNumber - 1) / GameConfig.KEYS_PER_GATE + 1;
     }
 
-    // Check the keys required by this gate on this route only.
+    // Opening is an explicit offering, retained in this round across recovery.
 
     public synchronized boolean gateOpen(int team, int number) {
+        return team >= 0 && team < GameConfig.MAX_PLAYERS
+                && number >= 1 && number <= GameConfig.GATES_PER_TEAM
+                && openedGates.contains(maze.object(team, TileType.GATE, number).id());
+    }
+
+    // Collected keys permit an offering; they never open a gate automatically.
+
+    public synchronized boolean gateReady(int team, int number) {
         if (team < 0 || team >= GameConfig.MAX_PLAYERS
                 || number < 1 || number > GameConfig.GATES_PER_TEAM) return false;
         int firstKey = (number - 1) * GameConfig.KEYS_PER_GATE + 1;
@@ -94,19 +104,33 @@ public class GameState {
         return true;
     }
 
-    // Offer a question only for an available key or clue under the requesting player.
+    // Interact with a key/clue underfoot, the shared finale, or an adjacent closed gate.
 
     public synchronized Interaction interact(int playerId) {
         Player p = players.get(playerId);
         if (p == null) return feedback("-", "STALE", "Join before interacting.");
         if (isWon()) return feedback("-", "FINISHED", "The shared adventure is complete.");
-        MapObject key = maze.objectAt(p.row, p.col);
-        if (key == null) return feedback("-", "EMPTY", "Stand on a key or clue and press E.");
-        if (key.type() == TileType.FINAL_PUZZLE && key.team() == Maze.SHARED) {
+        if (maze.isShared(p.row, p.col)) {
+            if (finalPuzzle.won()) return feedback("-", "EXIT_READY",
+                    "The elixir is complete! Stand together on the golden platform before the gate.");
+            MapObject centre = maze.object(Maze.SHARED, TileType.FINAL_PUZZLE, 0);
+            double x = p.col + .5 + p.offsetX / (double) GameConfig.POSITION_UNITS;
+            double y = p.row + .5 + p.offsetY / (double) GameConfig.POSITION_UNITS;
+            if (!com.convergence.common.FinaleCircle.contains(centre.row(), centre.col(), x, y)) {
+                return feedback("-", "FINAL_AREA",
+                        "Step inside the golden circle, then click it or press E to meet the wizard.");
+            }
             if (!finalEligible()) return finalNotReady("-");
             FinalPuzzle.Snapshot snapshot = finalPuzzle.open();
             return finalResult(snapshot.token(), "FINAL_OPEN", "Shared finale opened.", snapshot);
         }
+        MapObject key = maze.objectAt(p.row, p.col);
+        if (key == null || key.type() == TileType.GATE
+                || collected.contains(key.id()) || consumedClues.contains(key.id())) {
+            MapObject gate = nearbyGate(p);
+            if (gate != null) return offerGate(p, gate);
+        }
+        if (key == null) return feedback("-", "EMPTY", "Stand on a key or clue and press E.");
         if (key.team() != p.team) return feedback("-", "STALE", "This object belongs to the other route.");
         if (consumedClues.contains(key.id()))
             return feedback("-", "CONSUMED", "This clue has already been submitted.");
@@ -121,6 +145,60 @@ public class GameState {
         return new Interaction(active.id, "QUESTION", assignments.get(key.id()).text,
                 -1, 0, false, key.type() == TileType.CLUE ? "CLUE" : "KEY", null);
     }
+    // A closed gate is approached from an adjacent corridor cell; it cannot be stood on.
+
+    private boolean nearGate(Player player, MapObject gate) {
+        return gate.team() == player.team
+                && Math.abs(player.row - gate.row()) + Math.abs(player.col - gate.col()) == 1;
+    }
+
+    private MapObject nearbyGate(Player player) {
+        for (int n = 1; n <= GameConfig.GATES_PER_TEAM; n++) {
+            MapObject gate = maze.object(player.team, TileType.GATE, n);
+            if (!gateOpen(player.team, n) && nearGate(player, gate)) return gate;
+        }
+        return null;
+    }
+
+    private Interaction offerGate(Player player, MapObject gate) {
+        Pending active = pending.get(player.id);
+        if (active == null || !active.object.equals(gate)) {
+            active = new Pending("q" + nextQuestion++, gate);
+            pending.put(player.id, active);
+        }
+        int first = (gate.number() - 1) * GameConfig.KEYS_PER_GATE + 1;
+        return new Interaction(active.id, "QUESTION",
+                "Place your three keys here to open this gate. Required keys: "
+                        + first + ", " + (first + 1) + ", " + (first + 2) + ".",
+                player.team, gate.number(), false, "GATE", null);
+    }
+
+    private String gateMessage(int number) {
+        return switch (number) {
+            case 1 -> "You escaped! But the maze is not finished with you.";
+            case 2 -> "Another barrier falls. Keep going, traveller.";
+            default -> "You have passed my final gate. The shared challenge awaits.";
+        };
+    }
+
+    private Interaction placeKeys(Player player, Pending active, String action) {
+        MapObject gate = active.object;
+        if (!nearGate(player, gate) || gateOpen(player.team, gate.number())) {
+            pending.remove(player.id);
+            return feedback(active.id, "STALE", "Approach the closed gate and press E again.");
+        }
+        if (!"PLACE_KEYS".equals(action)) {
+            return feedback(active.id, "INVALID", "Choose Place Keys to offer the three keys.");
+        }
+        if (!gateReady(player.team, gate.number())) {
+            return feedback(active.id, "NOT_READY", "Find all three required keys before opening this gate.");
+        }
+        openedGates.add(gate.id());
+        pending.remove(player.id);
+        return new Interaction(active.id, "GATE_OPENED", gateMessage(gate.number()),
+                player.team, gate.number(), true, "GATE", null);
+    }
+
     // A read-only hint request reuses answer eligibility without changing progress or time.
 
     public synchronized Interaction questionHint(int playerId, String id) {
@@ -141,11 +219,11 @@ public class GameState {
             Pending active = pending.get(playerId);
             if (active == null || !active.id.equals(id) || active.object.team() != player.team
                     || active.object.row() != player.row || active.object.col() != player.col
-                    || collected.contains(active.object.id())) {
-                return feedback(id, "STALE", "Stand on the key and open its question again.");
+                    || collected.contains(active.object.id()) || consumedClues.contains(active.object.id())) {
+                return feedback(id, "STALE", "Stand on the question tile and open its question again.");
             }
-            if (active.object.type() != TileType.KEY) {
-                return feedback(id, "UNAVAILABLE", "Optional hints are for key and final questions only.");
+            if (active.object.type() != TileType.KEY && active.object.type() != TileType.CLUE) {
+                return feedback(id, "UNAVAILABLE", "Hints are available only for riddle questions.");
             }
             guidance = bank.hint(assignments.get(active.object.id()));
         }
@@ -166,7 +244,7 @@ public class GameState {
     // Recheck ownership and position before checking the answer or granting a reward.
 
     public synchronized Interaction answer(int playerId, String id, String text) {
-        if (isWon()) return feedback(id, "FINISHED", "The shared adventure is complete.");
+        if (finalPuzzle.won()) return feedback(id, "FINISHED", "The shared adventure is complete.");
         if (id.contains(":")) return answerFinal(playerId, id, text);
         Player p = players.get(playerId);
         Pending active = pending.get(playerId);
@@ -176,6 +254,7 @@ public class GameState {
             return feedback(id, "UNAVAILABLE", "Your connection is unavailable; try again later.");
         }
         MapObject key = active.object;
+        if (key.type() == TileType.GATE) return placeKeys(p, active, text);
         if (key.team() != p.team || p.row != key.row() || p.col != key.col()
                 || collected.contains(key.id()) || consumedClues.contains(key.id())) {
             pending.remove(playerId);
@@ -185,12 +264,10 @@ public class GameState {
         if (!bank.check(assignments.get(key.id()), text)) {
             return feedback(id, "RETRY", "Incorrect. Try again; no penalty.");
         }
-        int gate = gateForKey(key.number());
-        boolean wasOpen = gateOpen(p.team, gate);
         collected.add(key.id());
         pending.remove(playerId);
         return new Interaction(id, "COLLECTED", "Key collected.", p.team, key.number(),
-                !wasOpen && gateOpen(p.team, gate), "KEY", null);
+                false, "KEY", null);
     }
 
     // Both routes must be complete and both connected players must currently be in the centre.
@@ -201,6 +278,8 @@ public class GameState {
             if (!connectedPlayers.contains(player.id) || !maze.isShared(player.row, player.col)) {
                 return false;
             }
+            if (!com.convergence.common.FinaleCircle.contains(finaleLocation.row(),finaleLocation.col(),
+                    player.col+.5+player.offsetX/1000.0,player.row+.5+player.offsetY/1000.0)) return false;
             for (int gate = 1; gate <= GameConfig.GATES_PER_TEAM; gate++) {
                 if (!gateOpen(player.team, gate)) return false;
             }
@@ -210,7 +289,25 @@ public class GameState {
 
     public enum Outcome { ACTIVE, WON }
     public synchronized Outcome outcome() { return isWon() ? Outcome.WON : Outcome.ACTIVE; }
-    public synchronized boolean isWon() { return finalPuzzle.won(); }
+    public synchronized boolean isWon() { return finalGateOpened; }
+    public synchronized boolean elixirComplete() { return finalPuzzle.won(); }
+
+    public synchronized int finalExitCount() {
+        if (!finalPuzzle.won()) return 0;
+        int count=0;
+        for (Player p : players.values()) {
+            if (connectedPlayers.contains(p.id) && com.convergence.common.FinaleLayout.onExit(
+                    finaleLocation.row(), finaleLocation.col(), p.col+.5+p.offsetX/1000.0,
+                    p.row+.5+p.offsetY/1000.0)) count++;
+        }
+        return count;
+    }
+
+    /** Called only by the running server; both authoritative foot positions must have arrived. */
+    public synchronized boolean activateFinalGate() {
+        if (finalGateOpened || !finalPuzzle.won() || finalExitCount()!=2) return false;
+        finalGateOpened=true; return true;
+    }
 
     // Future recovery can snapshot progress; full round reset must replace final assignments too.
 
@@ -218,7 +315,7 @@ public class GameState {
 
     private Interaction finalNotReady(String id) {
         return feedback(id, "NOT_READY",
-                "Both connected players must finish their three gates and be in the shared centre.");
+                "Both connected players must finish their three gates and stand together inside the golden circle.");
     }
 
     private Interaction finalResult(String id, String status, String text,
@@ -239,8 +336,8 @@ public class GameState {
         if (!finalPuzzle.submit(bank, text)) {
             return feedback(id, "RETRY", "Incorrect. Try again; no penalty.");
         }
-        return finalResult(id, isWon() ? "FINAL_WON" : "FINAL_ADVANCED",
-                isWon() ? "Final answer accepted. The shared jar is full."
+        return finalResult(id, finalPuzzle.won() ? "FINAL_COMPLETE" : "FINAL_ADVANCED",
+                finalPuzzle.won() ? "Correct! The elixir is full. Stand together on the golden platform before the gate."
                         : "Correct. The shared jar advanced.",
                 finalPuzzle.snapshot());
     }
@@ -391,6 +488,10 @@ public class GameState {
 
     private boolean fits(int team, int x, int y) {
         int radius = GameConfig.PLAYER_RADIUS_UNITS, unit = GameConfig.POSITION_UNITS;
+        if (com.convergence.common.FinaleLayout.blocksFoot(finaleLocation.row(), finaleLocation.col(),
+                x / (double) unit, y / (double) unit, radius / (double) unit)) return false;
+        if (com.convergence.common.FinaleLayout.blocksFence(finaleLocation.row(), finaleLocation.col(),
+                x/(double)unit, y/(double)unit, radius/(double)unit)) return false;
         int left = Math.floorDiv(x - radius, unit), right = Math.floorDiv(x + radius, unit);
         int top = Math.floorDiv(y - radius, unit), bottom = Math.floorDiv(y + radius, unit);
         for (int row = top; row <= bottom; row++) for (int col = left; col <= right; col++) {
@@ -420,7 +521,11 @@ public class GameState {
             default: return false;
         }
         MapObject destination = maze.objectAt(row, col);
-        if (!maze.permits(player.team, row, col) || maze.tile(row, col) == TileType.GATE
+        if (com.convergence.common.FinaleLayout.crossesFence(finaleLocation.row(), finaleLocation.col(),
+                player.col+.5,player.row+.5,col+.5,row+.5)) return false;
+        if (!maze.permits(player.team, row, col)
+                || com.convergence.common.FinaleLayout.jarCell(finaleLocation.row(), finaleLocation.col(), row, col)
+                || maze.tile(row, col) == TileType.GATE
                 && !gateOpen(player.team, destination.number())) return false;
         pending.remove(playerId);
         player.row = row;
@@ -465,7 +570,8 @@ public class GameState {
                     && (collected.contains(object.id()) || consumedClues.contains(object.id())
                     || object.type() == TileType.GATE
                     && gateOpen(player.team, object.number()))) {
-                view.setCharAt(y * (size + 1) + x, TileType.PATH);
+                view.setCharAt(y * (size + 1) + x, object.type() == TileType.GATE
+                        ? (char) ('j' + object.number() - 1) : TileType.PATH);
             }
         }
         return view.toString();
@@ -503,6 +609,69 @@ public class GameState {
             player.offsetX = 0; player.offsetY = 0;
             player.motionVersion++;
         }
+    }
+
+    // Called only by the explicit server development launch option, never by a client command.
+
+    public synchronized void prepareDevelopmentFinale() {
+        if (players.size() != GameConfig.MAX_PLAYERS
+                || connectedPlayers.size() != GameConfig.MAX_PLAYERS
+                || !collected.isEmpty() || !consumedClues.isEmpty() || finalSnapshot() != null) {
+            throw new IllegalStateException("Finale preview requires a fresh two-player round");
+        }
+        for (Player player : players.values()) {
+            for (int number = 1; number <= GameConfig.KEYS_PER_TEAM; number++) {
+                previewAnswer(player, maze.object(player.team, TileType.KEY, number));
+            }
+            for (int number = 1; number <= 3; number++) {
+                previewAnswer(player, maze.object(player.team, TileType.CLUE, number));
+            }
+            for (int number = 1; number <= GameConfig.GATES_PER_TEAM; number++) {
+                MapObject gate = maze.object(player.team, TileType.GATE, number);
+                boolean offered = false;
+                for (int[] d : new int[][]{{0, -1}, {0, 1}, {-1, 0}, {1, 0}}) {
+                    int r = gate.row() + d[0], c = gate.col() + d[1];
+                    if (maze.isWall(r, c) || !maze.permits(player.team, r, c)) continue;
+                    previewPlace(player, r, c);
+                    Interaction question = interact(player.id);
+                    if (!question.kind().equals("GATE")) continue;
+                    Interaction result = answer(player.id, question.id(), "PLACE_KEYS");
+                    if (!result.gateOpened()) throw new IllegalStateException("Preview gate offering failed");
+                    offered = true;
+                    break;
+                }
+                if (!offered) throw new IllegalStateException("No preview gate approach");
+            }
+        }
+        MapObject centre = maze.object(Maze.SHARED, TileType.FINAL_PUZZLE, 0);
+        for (Player player : players.values()) previewPlace(player, centre.row(), centre.col());
+        pending.clear();
+        lastStep.clear();
+    }
+
+    private void previewAnswer(Player player, MapObject object) {
+        previewPlace(player, object.row(), object.col());
+        Interaction question = interact(player.id);
+        Interaction result = answer(player.id, question.id(), assignments.get(object.id()).answer);
+        if (!result.status().equals("COLLECTED") && !result.status().equals("CLUE_SUBMITTED")) {
+            throw new IllegalStateException("Preview question preparation failed");
+        }
+    }
+
+    private void previewPlace(Player player, int row, int col) {
+        player.row = row; player.col = col;
+        player.offsetX = 0; player.offsetY = 0;
+        player.facing = "DOWN";
+        player.motionVersion++;
+        pending.remove(player.id);
+    }
+
+    // Scene identity is shared only after entering the centre; no extra terrain is disclosed.
+
+    public synchronized MapObject centreForPlayer(int id) {
+        Player player = players.get(id);
+        return player != null && maze.isShared(player.row, player.col)
+                ? maze.object(Maze.SHARED, TileType.FINAL_PUZZLE, 0) : null;
     }
 
     public synchronized Player getPlayer(int id) { return players.get(id); }

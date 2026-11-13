@@ -20,11 +20,13 @@ public class ChatPanel extends JPanel {
         JButton send = new JButton("Send");
         GameTheme.surface(controls);
         GameTheme.input(input);
+        input.setFont(new java.awt.Font(java.awt.Font.SANS_SERIF, java.awt.Font.PLAIN, 16));
+        input.setPreferredSize(new Dimension(0, 36));
         GameTheme.button(send);
         controls.add(input, BorderLayout.CENTER);
         controls.add(send, BorderLayout.EAST);
         add(controls, BorderLayout.SOUTH);
-        setPreferredSize(new Dimension(220, 200));
+        setPreferredSize(new Dimension(340, 200));
         setMinimumSize(new Dimension(0, 120));
         Runnable sendMessage = () -> {
             String text = input.getText().trim();

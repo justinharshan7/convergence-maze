@@ -17,14 +17,16 @@ final class MessageHistory extends JScrollPane {
         ((DefaultCaret) text.getCaret()).setUpdatePolicy(DefaultCaret.NEVER_UPDATE);
         setViewportView(text);
         GameTheme.text(text);
-        text.setFont(new java.awt.Font(java.awt.Font.SERIF, java.awt.Font.PLAIN, 15));
-        text.setMargin(new java.awt.Insets(7, 7, 7, 7));
+        text.setFont(new java.awt.Font(java.awt.Font.SANS_SERIF, java.awt.Font.PLAIN, 16));
+        text.setMargin(new java.awt.Insets(12, 12, 12, 12));
         GameTheme.history(this);
         setHorizontalScrollBarPolicy(HORIZONTAL_SCROLLBAR_NEVER);
         setMinimumSize(new Dimension(0, 0));
     }
 
     // Follow new entries only when the reader was at the bottom and has not scrolled away.
+
+    void clear() { text.setText(""); }
 
     void addMessage(String line) {
         var bar = getVerticalScrollBar();

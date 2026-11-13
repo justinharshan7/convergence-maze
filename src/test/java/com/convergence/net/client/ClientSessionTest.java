@@ -103,4 +103,27 @@ public class ClientSessionTest {
         assertFalse(NetStatusWindow.canPressReady(state, -1));
         assertFalse(NetStatusWindow.canPressReady(LobbyState.parse("LOBBY PLAYING CONNECTED CONNECTED A B"), 0));
     }
+
+    @Test public void replayedOutcomeIsDeliveredOnceAndNewRoundsAllowTheSameResult() {
+        ClientSession session = new ClientSession();
+        Recorder recorder = new Recorder(); session.addListener(recorder);
+        session.handle("ROUND_END WIN");
+        session.handle("RESTORE_BEGIN"); session.handle("RESTORE_END");
+        session.handle("ROUND_END WIN");
+        assertEquals(1, recorder.events.stream().filter("ended WIN"::equals).count());
+        session.handle("RESTART LOBBY"); session.handle("START");
+        session.handle("ROUND_END WIN"); session.handle("ROUND_END WIN");
+        assertEquals(2, recorder.events.stream().filter("ended WIN"::equals).count());
+    }
+
+    @Test public void missedOutcomeIsDeliveredOnRecoveryBeforeTheEndedLobbyCallback() {
+        ClientSession session = new ClientSession();
+        Recorder recorder = new Recorder(); session.addListener(recorder);
+        session.handle("RESTORE_BEGIN"); session.handle("RESTORE_END");
+        session.handle("ROUND_END LOSE");
+        session.handle("LOBBY ENDED CONNECTED CONNECTED A B");
+        assertEquals(List.of("restore-begin", "restore-end", "ended LOSE",
+                "lobby LOBBY ENDED CONNECTED CONNECTED A B"), recorder.events);
+    }
+
 }

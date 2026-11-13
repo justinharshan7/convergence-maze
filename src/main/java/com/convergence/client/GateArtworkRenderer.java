@@ -14,16 +14,29 @@ import java.awt.geom.RoundRectangle2D;
 final class GateArtworkRenderer {
     private GateArtworkRenderer() {}
 
-    // Closed route gates disappear when the authoritative tile becomes floor.
+    // Open gate leaves remain visible after the server permits passage.
 
     static void paint(Graphics2D graphics, char tile, double x, double y,
                       double size, boolean finaleWon) {
+        paintOpening(graphics, tile, x, y, size,
+                TileType.kind(tile) == TileType.OPEN_GATE || finaleWon ? 1 : 0);
+    }
+
+    static void paintOpening(Graphics2D graphics, char tile, double x, double y,
+                             double size, double progress) {
+        paintProjected(graphics, tile, x, y, size, progress, 0, 1);
+    }
+
+    // Project the hinged leaves into corridor depth, rather than flattening their artwork.
+
+    static void paintProjected(Graphics2D graphics, char tile, double x, double y,
+                               double size, double progress, double depthX, double depthY) {
         char kind = TileType.kind(tile);
-        if (kind != TileType.GATE && kind != TileType.FINAL_PUZZLE) return;
+        if (kind != TileType.GATE && kind != TileType.OPEN_GATE
+                && kind != TileType.FINAL_PUZZLE) return;
         boolean gold = kind == TileType.FINAL_PUZZLE;
         Graphics2D gate = (Graphics2D) graphics.create();
         try {
-            gate.clip(new java.awt.geom.Rectangle2D.Double(x, y, size, size));
             gate.translate(x, y);
             gate.scale(size / 80.0, size / 80.0);
             gate.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
@@ -31,14 +44,31 @@ final class GateArtworkRenderer {
             gate.setColor(new Color(20, 17, 14, 55));
             gate.fill(new Ellipse2D.Double(10, 67, 63, 8));
             paintFrame(gate, gold);
-            if (gold && finaleWon) {
-                paintOpenLeaves(gate);
-            } else {
-                paintClosedBars(gate, gold);
+            // Split the same barred artwork at the centre and swing both halves at their hinges.
+
+            for (int side : new int[]{-1, 1}) {
+                Graphics2D leaf = (Graphics2D) gate.create();
+                try {
+                    leaf.transform(leafTransform(side, progress, depthX, depthY));
+                    leaf.clip(new java.awt.geom.Rectangle2D.Double(side < 0 ? 13 : 40, 0, 27, 75));
+                    paintClosedBars(leaf, gold);
+                } finally { leaf.dispose(); }
             }
         } finally {
             gate.dispose();
         }
+    }
+
+    // Each hinge stays fixed; the two centre edges rotate towards corridor depth.
+
+    static java.awt.geom.AffineTransform leafTransform(int side, double progress,
+                                                       double depthX, double depthY) {
+        double angle = Math.max(0, Math.min(1, progress)) * Math.toRadians(85);
+        double hinge = side < 0 ? 17 : 63;
+        double xx = Math.cos(angle) - side * depthX * Math.sin(angle);
+        double yx = -side * depthY * Math.sin(angle);
+        return new java.awt.geom.AffineTransform(xx, yx, 0, 1,
+                hinge * (1 - xx), -hinge * yx);
     }
 
     // A shaded arch frames the transparent opening instead of filling it with a black block.
@@ -102,17 +132,4 @@ final class GateArtworkRenderer {
         }
     }
 
-    // Victory shows a static open pose; interpolation and opening effects are deferred.
-
-    private static void paintOpenLeaves(Graphics2D gate) {
-        gate.setPaint(metal(true));
-        gate.setStroke(new BasicStroke(3));
-        for (int edge : new int[]{18, 62}) {
-            gate.drawLine(edge, 26, edge, 68);
-            int inner = edge == 18 ? 24 : 56;
-            gate.drawLine(inner, 30, inner, 64);
-            gate.drawLine(edge, 41, inner, 43);
-            gate.drawLine(edge, 61, inner, 59);
-        }
-    }
 }

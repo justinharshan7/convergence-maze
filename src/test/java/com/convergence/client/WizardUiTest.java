@@ -117,25 +117,23 @@ public class WizardUiTest {
             WizardPlayArea area = new WizardPlayArea(new MazePanel(), panel);
             assertFalse(area.isOptimizedDrawingEnabled());
             assertFalse(panel.isOptimizedDrawingEnabled());
-            int viewports = 0;
-            for (Component child : panel.getComponents()) {
-                if (child instanceof javax.swing.JScrollPane scroll) {
-                    viewports++;
-                    assertEquals(javax.swing.JViewport.SIMPLE_SCROLL_MODE,
-                            scroll.getViewport().getScrollMode());
-                }
-            }
-            assertEquals(1, viewports);
+            javax.swing.JScrollPane scroll = MenuUiTest.find(panel, javax.swing.JScrollPane.class);
+            assertNotNull(scroll);
+            assertEquals(javax.swing.JViewport.SIMPLE_SCROLL_MODE, scroll.getViewport().getScrollMode());
+            assertTrue(scroll.getViewport().getView() instanceof QuestionScrollBody);
+            assertTrue(scroll.getParent() instanceof ParchmentPanel);
             assertEquals(Font.SANS_SERIF, panel.prompt.getFont().getFamily());
             assertSame(WizardAssets.PLEASED, WizardAssets.PLEASED);
             assertTrue(WizardAssets.STERN.getColorModel().hasAlpha());
         });
     }
 
-    @Test public void hintControlsResetOnNewQuestionAndAreAbsentForClues() throws Exception {
+    @Test public void hintControlsFollowAvailabilityForEveryQuestionKind() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             QuestionPanel panel = new QuestionPanel();
             panel.setKind("KEY");
+            assertFalse(panel.hint.isVisible());
+            panel.setHintAvailable(true);
             assertTrue(panel.hint.isVisible());
             panel.showHint("Consider a useful pattern.");
             assertTrue(panel.hintText.isVisible());
@@ -146,9 +144,15 @@ public class WizardUiTest {
             assertFalse(panel.hintText.isVisible());
             assertEquals("", panel.hintText.getText());
             panel.setKind("CLUE");
+            panel.setHintAvailable(true);
+            assertTrue(panel.hint.isVisible());
+            panel.setHintAvailable(false);
             assertFalse(panel.hint.isVisible());
-            panel.setKind("WIN");
-            assertFalse(panel.hint.isVisible());
+            for (String kind : new String[]{"GATE", "WIN"}) {
+                panel.setKind(kind);
+                panel.setHintAvailable(true);
+                assertFalse(panel.hint.isVisible());
+            }
         });
     }
 }

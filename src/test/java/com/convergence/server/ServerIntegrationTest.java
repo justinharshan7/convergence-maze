@@ -206,7 +206,23 @@ public class ServerIntegrationTest {
                 + correctAnswer(q[3]));
         assertTrue(me.until("INTERACTION ").contains(" COLLECTED "));
         me.until("KEY_FOUND ");
-        if (number % 3 == 0) me.until("GATE_OPEN ");
+        me.until("VIEW ");
+        if (number % 3 == 0) openGate(me, other, number / 3);
+    }
+
+    private void openGate(Client me, Client other, int number) throws Exception {
+        var gate = com.convergence.game.Maze.load().object(me.route, 'G', number);
+        int offset = (number == 2 ? 1 : -1) * (me.route == 0 ? 1 : -1);
+        walk(me, other, me.route, new int[]{me.row, me.col},
+                gate.row(), gate.col() + offset, number - 1);
+        me.send("INTERACT");
+        String[] offer = me.until("QUESTION ").split(" ", 4);
+        assertEquals("GATE", offer[2]);
+        other.send("ANSWER " + offer[1] + " PLACE_KEYS");
+        assertTrue(other.until("INTERACTION ").contains(" STALE "));
+        me.send("ANSWER " + offer[1] + " PLACE_KEYS");
+        assertTrue(me.until("INTERACTION ").contains(" GATE_OPENED "));
+        assertEquals("GATE_OPEN " + me.route + " " + number, me.until("GATE_OPEN "));
         me.until("VIEW ");
     }
 
@@ -255,17 +271,16 @@ public class ServerIntegrationTest {
                 me.send("ANSWER " + fields[1] + " " + correct);
                 assertTrue(me.until("INTERACTION ").contains(" COLLECTED "));
                 assertEquals("KEY_FOUND " + team + " " + n, me.until("KEY_FOUND "));
-                if (n % 3 == 0) {
-                    assertEquals("GATE_OPEN " + team + " " + n / 3, me.until("GATE_OPEN "));
-                }
                 assertFloorView(me.until("VIEW "));
                 me.send("ANSWER " + fields[1] + " " + correct);
                 assertTrue(me.until("INTERACTION ").contains(" STALE "));
                 me.expectSilence(); other.expectSilence();
                 if (n % 3 == 0) {
+                    openGate(me, other, n / 3);
                     var gate = maze.object(team, 'G', n / 3);
-                    assertFloorView(walk(me, other, team, position,
-                            gate.row(), gate.col(), n / 3));
+                    String gateView = walk(me, other, team, position, gate.row(), gate.col(), n / 3);
+                    assertEquals((char) ('j' + n / 3 - 1),
+                            gateView.split(" ", 4)[3].split("/")[2].charAt(2));
                 }
             }
         }
@@ -319,8 +334,8 @@ public class ServerIntegrationTest {
                     + correctAnswer(q[3]));
             assertTrue(me.until("INTERACTION ").contains(" COLLECTED "));
             me.until("KEY_FOUND ");
-            if (number % 3 == 0) me.until("GATE_OPEN ");
             me.until("VIEW ");
+            if (number % 3 == 0) openGate(me, other, number / 3);
         }
         walk(me, other, team, position, 6, team == 0 ? 23 : 24, 3);
         return position;
@@ -404,8 +419,14 @@ public class ServerIntegrationTest {
             start.countDown(); one.get(5, TimeUnit.SECONDS); two.get(5, TimeUnit.SECONDS);
         } finally { pool.shutdownNow(); }
         Set<String> statuses = Set.of(finalVictory(a, third.session()), finalVictory(b, third.session()));
-        assertEquals(Set.of("FINAL_WON", "FINISHED"), statuses);
+        assertEquals(Set.of("FINAL_COMPLETE", "FINISHED"), statuses);
         a.expectSilence(); b.expectSilence();
+        walk(a,b,0,aPosition,5,23,3);
+        assertTrue(a.until("FINAL_EXIT ").endsWith(" 1"));
+        assertTrue(b.until("FINAL_EXIT ").endsWith(" 1"));
+        walk(b,a,1,bPosition,5,23,3);
+        for(Client player:List.of(a,b)) assertEquals("WIN "+third.session()+" "
+                +com.convergence.game.FinalPuzzle.VICTORY_MESSAGE,player.until("WIN "));
         finalObserver.expectSilence(); finalObserver.close();
         a.send("MOVE LEFT"); b.send("MOVE RIGHT");
         a.expectSilence(); b.expectSilence();
@@ -434,11 +455,10 @@ public class ServerIntegrationTest {
             if (message.startsWith("FINAL_PROGRESS ")) {
                 assertEquals("FINAL_PROGRESS " + session + " 3 3", message); progress = true;
             }
-            if (message.startsWith("WIN ")) {
+            if (message.startsWith("FINAL_EXIT ")) {
                 assertFalse(victory);
-                assertEquals("WIN " + session + " "
-                        + com.convergence.game.FinalPuzzle.VICTORY_MESSAGE, message);
-                victory = true;
+                assertEquals("FINAL_EXIT " + session + " 0",message);
+                victory=true;
             }
         }
         assertTrue(progress && victory); assertNotNull(status);
@@ -503,10 +523,8 @@ public class ServerIntegrationTest {
                             + com.convergence.game.KeyProgressTest.solution(keyQuestion[3]));
                     assertTrue(me.until("INTERACTION ").contains(" COLLECTED "));
                     me.until("KEY_FOUND ");
-                    if (keyNumber % 3 == 0) {
-                        assertEquals("GATE_OPEN " + team + " " + stage, me.until("GATE_OPEN "));
-                    }
                     me.until("VIEW ");
+                    if (keyNumber % 3 == 0) openGate(me, other, stage);
                 }
             }
         }
@@ -684,7 +702,7 @@ public class ServerIntegrationTest {
             assertTrue(answerer.read().contains(" STALE "));
             answerer.send("ANSWER " + question.token() + "   qqq  ");
             assertTrue(answerer.until("INTERACTION ")
-                    .contains(progress == 2 ? " FINAL_WON " : " FINAL_ADVANCED "));
+                    .contains(progress == 2 ? " FINAL_COMPLETE " : " FINAL_ADVANCED "));
             if (progress < 2) {
                 FinalFrame next = finalFrame(a, progress + 1);
                 assertEquals(next, finalFrame(b, progress + 1));
@@ -695,6 +713,12 @@ public class ServerIntegrationTest {
                 for (Client client : List.of(a, b)) {
                     assertEquals("FINAL_PROGRESS " + question.session() + " 3 3",
                             client.until("FINAL_PROGRESS "));
+                    assertEquals("FINAL_EXIT " + question.session() + " 0", client.until("FINAL_EXIT "));
+                }
+                walk(a,b,0,new int[]{a.row,a.col},5,23,3);
+                a.until("FINAL_EXIT "); b.until("FINAL_EXIT ");
+                walk(b,a,1,new int[]{b.row,b.col},5,23,3);
+                for (Client client : List.of(a,b)) {
                     assertEquals("WIN " + question.session() + " "
                             + com.convergence.game.FinalPuzzle.VICTORY_MESSAGE, client.until("WIN "));
                     client.send("ANSWER " + question.token() + " qqq");
@@ -724,7 +748,11 @@ public class ServerIntegrationTest {
             for (int i = 0; i < 4; i++) {
                 int r = point[0] + deltas[i][0], c = point[1] + deltas[i][1];
                 String next = r + "," + c;
-                if (!maze.permits(team,r,c) || maze.tile(r,c) == 'T' || parent.containsKey(next)) continue;
+                var finale = maze.object(com.convergence.game.Maze.SHARED, 'F', 0);
+                if (!maze.permits(team,r,c) || maze.tile(r,c) == 'T' || parent.containsKey(next)
+                        || com.convergence.common.FinaleLayout.jarCell(finale.row(), finale.col(), r, c)
+                        || com.convergence.common.FinaleLayout.crossesFence(finale.row(),finale.col(),
+                                point[1]+.5,point[0]+.5,c+.5,r+.5)) continue;
                 var object = maze.objectAt(r, c);
                 if (object != null && object.type() == 'G'
                         && object.number() > openedGates) continue;
@@ -773,10 +801,13 @@ public class ServerIntegrationTest {
         a.send("INTERACT");
         String[] question = a.until("QUESTION ").split(" ", 4);
         a.send("REQUEST_HINT " + question[1]);
-        String first = a.until("QUESTION_HINT ");
-        assertTrue(first.startsWith("QUESTION_HINT " + question[1] + " "));
+        boolean numeric = com.convergence.game.KeyProgressTest.solution(question[3]).matches("[0-9]+");
+        String prefix = numeric ? "INTERACTION " : "QUESTION_HINT ";
+        String first = a.until(prefix);
+        assertTrue(first.startsWith(prefix + question[1] + " "));
+        if (numeric) assertTrue(first.contains(" UNAVAILABLE "));
         a.send("REQUEST_HINT " + question[1]);
-        assertEquals(first, a.until("QUESTION_HINT "));
+        assertEquals(first, a.until(prefix));
         b.expectSilence(); observer.expectSilence();
         b.send("REQUEST_HINT " + question[1]);
         assertTrue(b.until("INTERACTION ").contains(" STALE "));
@@ -916,7 +947,8 @@ public class ServerIntegrationTest {
         String readRaw() throws IOException {
             String text;
             do { text = pending.isEmpty() ? nextLine() : pending.poll(); }
-            while (text.startsWith("TIME ") && !captureTime);
+            while (text.startsWith("TIME ") && !captureTime
+                    || text.startsWith("QUESTION_HINT_AVAILABLE "));
             String[] p = text.split(" ", 4);
             if (p[0].equals("WELCOME")) route = Integer.parseInt(p[2]);
             if (p[0].equals("VIEW")) { row = Integer.parseInt(p[1]); col = Integer.parseInt(p[2]); }

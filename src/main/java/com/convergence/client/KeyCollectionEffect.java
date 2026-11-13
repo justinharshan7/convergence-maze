@@ -26,6 +26,8 @@ final class KeyCollectionEffect {
         return true;
     }
 
+    void reset() { confirmed.clear(); playing = false; }
+
     boolean active(long now) {
         return playing && now - started < DURATION;
     }

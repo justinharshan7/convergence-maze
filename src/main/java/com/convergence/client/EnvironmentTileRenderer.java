@@ -16,7 +16,7 @@ final class EnvironmentTileRenderer {
         return kind == TileType.PATH || kind == TileType.START_A
                 || kind == TileType.START_B || kind == TileType.KEY
                 || kind == TileType.CLUE || kind == TileType.CHOICE
-                || kind == TileType.GATE || kind == TileType.FINAL_PUZZLE
+                || kind == TileType.GATE || kind == TileType.OPEN_GATE || kind == TileType.FINAL_PUZZLE
                 || kind == TileType.TRAP;
     }
 

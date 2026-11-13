@@ -8,7 +8,7 @@ import java.util.concurrent.TimeUnit;
 import static org.junit.Assert.*;
 
 public class GameTimerTest {
-    @Test public void victoryPublicationStopsClockAndPreventsLaterTimeout() {
+    @Test public void elixirCompletionStopsClockWhilePlayersApproachTheGate() throws Exception {
         List<String> messages = new ArrayList<>();
         GameServer server = new GameServer() {
             @Override public void broadcast(String message) { messages.add(message); }
@@ -16,7 +16,14 @@ public class GameTimerTest {
         try (GameTimer timer = server.getTimer()) {
             timer.start();
             timer.tick();
-            server.publishFinal(new com.convergence.game.FinalPuzzle.Snapshot("test", "-", 3, 3, 0, ""));
+            var state=server.getState();state.addPlayer("A");state.addPlayer("B");state.prepareDevelopmentFinale();
+            var question=state.interact(1).finale();
+            for(int i=0;i<3;i++) {
+                var result=state.answer(1,question.token(),com.convergence.game.FinalPuzzleTest.solution(question.prompt()));
+                question=result.finale();
+            }
+            server.publishFinal(question);
+            assertFalse(state.isWon());
             int remaining = timer.getSecondsLeft();
             messages.clear();
             timer.tick();
@@ -25,7 +32,7 @@ public class GameTimerTest {
             timer.tick();
             assertEquals(remaining, timer.getSecondsLeft());
             assertTrue(messages.isEmpty());
-        }
+        } finally { server.stop(); }
     }
     @Test public void waitsForStartAndExpiresExactlyOnce() {
         List<Integer> times = new ArrayList<>();

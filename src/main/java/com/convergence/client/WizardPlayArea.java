@@ -32,10 +32,16 @@ final class WizardPlayArea extends JPanel {
     }
 
     void refreshPrompt() {
-        hint.setAvailable(!roundEnded && !questions.isVisible() && maze.keyPromptEligible());
+        hint.setAvailable(!roundEnded && !questions.isVisible() && (maze.keyPromptEligible()
+                || maze.gatePromptEligible() || maze.finalPromptEligible() || maze.exitPromptEligible()));
+        hint.finale(maze.finalPromptEligible());
+        hint.exit(maze.exitPromptEligible(),maze.exitCount());
+        hint.gate(maze.gatePromptEligible() && !maze.keyPromptEligible() && !maze.finalPromptEligible());
         revalidate();
         repaint();
     }
+
+    void resetRound() { roundEnded = false; refreshPrompt(); }
 
     void endRound() {
         roundEnded = true;
@@ -52,7 +58,7 @@ final class WizardPlayArea extends JPanel {
         int column = Math.min(420, naturalMargin);
         reservedWidth = 0;
         if (questions.isVisible() && column < 240) {
-            reservedWidth = Math.min(280, Math.max(0, width * 2 / 5));
+            reservedWidth = Math.min(320, Math.max(0, width / 2));
             column = reservedWidth;
         }
         maze.setBounds(reservedWidth, 0, Math.max(0, width - reservedWidth), height);
@@ -60,9 +66,17 @@ final class WizardPlayArea extends JPanel {
         int side = Math.min(maze.getWidth(), height);
         int squareX = maze.getX() + (maze.getWidth() - side) / 2;
         int squareY = (height - side) / 2;
-        int hintWidth = Math.min(240, Math.max(0, side - 12));
-        hint.setBounds(squareX + (side - hintWidth) / 2,
-                Math.max(squareY, squareY + (int) (side * 0.43) - 56), hintWidth, 54);
+        int hintWidth = Math.min(240, Math.max(0, side / 2 - side / 10 - 12));
+        // Keep the centre lane clear for the player's face, even in a narrow window.
+
+        if (maze.finalPromptEligible() || maze.exitPromptEligible()) {
+            hintWidth = Math.min(280, Math.max(0, side - 24));
+            hint.setBounds(squareX + (side - hintWidth) / 2,
+                    squareY + Math.max(0, side - 90), hintWidth, 68);
+        } else {
+            hint.setBounds(squareX + side / 2 + side / 10,
+                    squareY + (int) (side * 0.45), hintWidth, 68);
+        }
     }
 
     @Override protected void paintComponent(Graphics graphics) {

@@ -1,483 +1,395 @@
 # Convergence Maze (EC5205)
 
 A cooperative Java socket game by Harshan J.J., Rathishan M. and Anusikan S.
-The agreed game now has **two players**, one on each route; both win or lose together.
-Java 17+, Maven, Swing, TCP port 5000. No application runtime libraries are required;
-JUnit is used only for development tests.
+Two players follow separate routes, exchange clues and complete a shared finale.
+Both players win or lose together. Java 17+, Maven, Swing/Java2D and TCP port 5000.
+JUnit is used for development tests; there are no application runtime libraries.
 
-## Current milestone: dungeon theme, stone edging and static player artwork
-
-Implemented:
-
-- First connection receives route A, second receives route B; a third is rejected.
-  Allocation is atomic, and repeated JOIN requests cannot consume a second slot.
-- A fixed, mirrored, tile-based interpretation of Harshan's drawing with nine keys,
-  three gates, three clues, three choices and three traps per route, and a shared centre.
-- Numbered map objects, server-filtered 5 x 5 views and labelled key/gate/clue tiles.
-  Neither the opposing route nor its player position is disclosed on private routes.
-- Movement/walls, closed-gate collision, cross-player chat, and a trap returning only
-  its player to the corresponding choice while subtracting 60 seconds.
-- Existing click-to-focus and chat-format fixes are preserved.
-- All nine keys and three gates on each route: server-checked answers, exactly-once
-  collection, route-specific gate requirements and floor views for completed objects.
-- Six one-shot clues: each guides the other route's matching choice, with neutral
-  submission feedback and retained server-side hints. Neither player is told correctness.
-- Clues share the six unavoidable choice tiles. Entry is allowed; departure waits
-  for your own submission and the matching incoming hint. A persistent label explains
-  what is missing. Early hints count and trap returns never relock released checkpoints.
-- Three sequential shared final questions and a static jar indicator: either player
-  answers, and three correct answers win for both while chat remains available.
-  The jar decorates a visible floor beside F, using only the authorised 5 x 5 view.
-  The compact timer/checkpoint header reserves no jar space; the maze stays centred
-  at the largest square fitting beside chat and above visible question controls.
-- The existing-width sidebar separates Notifications above Team Chat with an adjustable
-  vertical divider, initially about one-third/two-thirds. Both histories wrap and scroll
-  independently. New entries follow only when you are at the bottom. Team Chat has its
-  own input and Send button; hints and game/connection notices stay in Notifications.
-- Warm brown brick imagery decorates only the unused area outside the largest-fit maze
-  square. Sand textures cover existing floor/start cells; the existing forest-green grass
-  texture fills every blocked wall cell completely. Grass-looking walls remain impassable.
-  There is no new grass tile type or walkable terrain. Dark surfaces, restrained gold
-  borders, readable text and explicit button/focus
-  states theme the sidebar, question controls, timer and checkpoint line. No map tiles,
-  server rules or protocols are changed by this cosmetic pass.
-
-**This is an exploration build, not a complete round.** On both routes, stand on
-keys 1-9 or clues 1-3 and press E for a private question in a nonmodal answer panel.
-QuestionBank now loads categorized pools of 50 KEY, 20 CLUE and 10 FINAL prompts.
-It assigns 18 key and six clue questions from their own categories without replacement,
-plus three final questions, stable for the lifetime of the server's game state.
-Wrong key answers allow unlimited retries without a time penalty. Each route's keys
-{1,2,3}, {4,5,6} and {7,8,9} open only its gates 1, 2 and 3 respectively.
-Cancel or move away to end an interaction; press E to reopen the same object's question.
-One valid clue submission consumes it even when wrong; the other player receives an
-absolute direction at their matching choice without learning whether the hint is correct.
-Consumed clues render as floor, retaining their logical choice/checkpoint identity.
-At a checkpoint, blocked movement keeps the question open. E, answering and chat stay
-available; cancellation, blanks and rejected answers do not satisfy submission. Either
-valid clue outcome counts. Release uses retained server facts, without requiring the
-partner at the matching checkpoint or a delivery acknowledgement.
-Once both connected players finish all their gates and enter the shared centre,
-either can stand on F and press E. The same final session opens for both, with one
-blank per answer letter and jar progress from 0/3 to 3/3. Final answers may contain
-multiple alphabetic words, trimmed and case-insensitive, with single internal spaces.
-The protocol supplies only total letters excluding spaces, so blanks do not reveal word
-boundaries. Accurate word grouping needs a separately coordinated protocol extension.
-Wrong answers retry freely without
-deducting time. Closing the panel does not reset progress; reopening restores it.
-At 3/3, both see: "Congratulations! The gate to a world of wonders is open. Your adventure begins!"
-Movement and further answers stop; chat stays open. Detailed jar-fill and gate-opening
-animations are deferred to the visuals milestone. No additional world is implemented.
-The first pass adds textured environments and reusable gaming-style controls; vessel artwork,
-object sprites and animations remain future visual milestones listed below.
-
-The shared timer starts at 20:00 after both clients complete JOIN and counts down every
-second. Traps still deduct 60 seconds. At zero the server sends LOSE, blocks movement,
-interactions and answers, and the client closes its question panel and displays a loss
-notification; chat remains available. Victory stops the timer. The confirmed target is
-to start after BOTH players are Ready, not merely JOINed; that integration is unfinished.
-Ready/lobby, restart agreement, full round reset and heartbeat/reconnection remain
-server-coordinated work. Disconnected
-players retain their allocated slots. Known-unavailable recipients block clue submission
-without consuming it. Accepted hints stay server-side if delivery races with disconnect,
-but delivery is not guaranteed. Restart the server between exploratory sessions.
-
-User-confirmed manual checks: collecting keys 1-9 and opening Gates 1-3 on both routes.
-The user also confirmed clue interaction works manually, without confirming every
-clue scenario. For this milestone, the user reported tested gameplay working and the
-maze size correct, and confirmed the sidebar layout and adjustable divider. These broad
-confirmations do not verify every individual scenario; see the hand-off checklist.
+This README describes the current local implementation. Earlier milestone notes,
+historical test counts and asset decisions are preserved in
+[development history](docs/development-history.md). Implementation and automated
+coverage do not imply that every manual acceptance scenario has been confirmed.
 
 ## Run in Windows / IntelliJ
 
-1. Open `pom.xml` as a Maven project. Set the project JDK to 17 or newer.
-2. Build using the Maven `verify` action (or `mvn verify` in a configured terminal).
-3. Run `com.convergence.server.GameServer`; expect `Server listening on port 5000`.
-4. Run `com.convergence.client.ClientMain` twice, enabling **Allow multiple instances**.
-   Use program arguments `127.0.0.1 PlayerA` and `127.0.0.1 PlayerB`.
-5. Window titles identify the allocated route. Click the maze and use arrows/WASD;
-   type a chat message and press Enter or Send. Read hints/game notices in Notifications.
-   Stand on a red trap to exercise checkpoint return.
-6. On a second laptop, replace `127.0.0.1` with the server laptop's LAN IP and allow
-   inbound TCP 5000 on the server as needed. Keep a two-window local demo as fallback.
+1. Open `pom.xml` as a Maven project and choose a JDK, version 17 or newer.
+2. Run Maven `verify` (or `mvn verify` from the project root).
+3. Run `com.convergence.client.ClientMain` to open the moonlit introduction; choose Enter the Maze.
+4. Select an avatar, click Continue, read How to Play and choose Understood, then enter your name and choose Host Game.
+   Host starts one server and connects its own player; the lobby displays the LAN IP.
+5. Open ClientMain on the second laptop (or another instance on this laptop).
+   Select an avatar, click Continue and Understood, enter a name and the host IP, then Join Game.
+   Use `127.0.0.1` only when both clients run on the server's computer.
+6. Both connected players press Ready. The shared 20:00 countdown starts together.
+7. Use arrows/WASD to walk and E to interact. Team Chat has its own input and Send button.
+8. After timeout/recovery failure, Play Again returns both players to a fresh lobby; both must Ready again.
+   After victory, the Land of Wonders page stays until Back to Main Menu is chosen.
+   Main Menu leaves the session. On the host, leaving stops the server for both players.
+   A partner's departure does not dismiss an already-earned victory page.
 
-CLI from the repository root, after compilation:
+For two laptops, connect both to the same Wi-Fi/hotspot. Allow the host's Java
+application through Windows Firewall on the intended network, or allow inbound
+TCP 5000 on the host. The displayed IP must belong to the adapter reachable from
+the other laptop. Client isolation, hotspot routing or the wrong adapter can prevent
+connection. Live two-laptop and Firewall acceptance remain pending.
+
+An optional standalone server can be run in a separate terminal after compilation:
 
 ```powershell
 java -cp target/classes com.convergence.server.GameServer
 java -cp target/classes com.convergence.client.ClientMain 127.0.0.1 PlayerA
 ```
 
-Run the server and each client in separate terminals. Swing requires a graphical display.
-Tests launch temporary servers on OS-assigned ports and do not need a display or port 5000.
+With an existing standalone server, both clients choose Join. Do not start Host Game
+on a port already used by that server. Swing requires a graphical desktop.
 
-## Development-only answer shortcut
+## Gameplay and progression
 
-Disabled by default. In IntelliJ, open **Run > Edit Configurations**, duplicate the
-GameServer Application configuration and name it **Server - TEST MODE shortcuts**.
-Keep main class `com.convergence.server.GameServer`; set **Program arguments** to:
+- Route A is allocated to the first player and route B to the second. A third player
+  is rejected. Each route has nine keys, three gates, three clues/choices and three traps.
+  The map is fixed and mirrored; it is not randomly generated each round.
+- Players walk freely within permitted stone corridors. The server owns positions,
+  speed and foot collision with grass, route boundaries and closed gates.
+  Keys and clues retain their numbered interaction areas.
+- Stand on a key and press E. Correct server-checked answers collect it once.
+  Wrong key answers retry freely without a time penalty. Optional question hints
+  are available for word-answer key, clue and finale questions. Numeric-answer
+  questions have no hint button. Requesting guidance does not grant progress or
+  consume a clue; the player must still submit their answer.
+- Collecting keys does not open gates. Approach the corresponding gate, press E,
+  and choose Place Keys. Gates 1, 2 and 3 require keys 1–3, 4–6 and 7–9 respectively.
+  The server validates ownership, active interaction, distance and the exact key set.
+  Keys remain recorded; open gates retain their pillars and two opened leaves.
+- Each clue is submitted once, including a wrong answer. A's Clue n helps B's
+  Choice n and vice versa. The answering player gets neutral feedback, and the
+  partner gets a numbered direction without being told whether it is correct.
+  At a checkpoint, departure waits for your own submission and the incoming direction.
+  Early hints count; returning from a trap does not relock a released checkpoint.
+- A trap returns only the affected player to its choice and subtracts 60 seconds
+  from the shared clock. There are no health, hearts, lives or rescue mechanics.
+- Once both connected players finish all three route gates and enter the centre,
+  either player can stand anywhere inside the golden circle and click the circle
+  or press E to open three sequential shared final questions.
+  Either player may answer; wrong answers retry freely. Stale/duplicate submissions
+  cannot skip questions. Final answers accept alphabetic words with spaces and
+  case-insensitive matching. Blanks show total letters, not word boundaries.
+- Three accepted final answers fill the shared elixir and stop the countdown. The gate
+  stays closed. The wizard guides both players out through either fence opening to
+  the glowing seal before the north gate. Only both connected, authoritative foot
+  positions on this seal trigger the shared WIN. A lone arrival waits for the partner.
+  Both doors open, the camera reveals the upright gate, and the wizard celebrates
+  after the opening finishes. After the 6.5-second presentation, a gentle fade leads
+  to the selected pair's Land of Wonders page. The gate stays visible during the hold;
+  the Wonders world is an ending scene, not an additional explorable map.
+- Timeout loses the round for both players. Play Again clears progress, question
+  assignments and client presentation while retaining seats and avatar reservations.
+  The map stays the same, and both players must Ready before time starts again.
+
+QuestionBank loads 50 KEY, 20 CLUE and 10 FINAL prompts. Per-round assignments
+select 18 key, six clue and three final questions without replacement within categories.
+Answers and assignments remain on the server. Question hints come from a separate
+resource, covering all 53 word-answer prompts; the 27 numeric-answer prompts are
+excluded. The wizard uses this question service, not an external AI chatbot.
+Team Chat relays messages between the two human players.
+
+## Networking and recovery
+
+The server sends route-filtered 5×5 views. Free movement uses small STEP requests
+and authoritative MOTION snapshots with offsets, facing, revisions and STEP/SNAP/HOLD.
+The camera uses only received terrain. Partner positions are shared only where
+permitted in the common centre; CENTRE metadata does not reveal additional terrain.
+
+Host/Join and lobby screens reuse HostedServer, NetworkClient and ClientSession.
+The networking coordinator serializes lobby, avatar selection and round transitions
+on one event thread. It reports clear full-game, invalid/unreachable-host and busy-port errors.
+
+Heartbeat sends PING every three seconds; PONG or any client message updates liveness.
+Ten seconds of silence triggers disconnect detection. Disconnect during play pauses
+both players and the shared timer, and starts a 30-second recovery window. The client
+retries with its private token, normally every two seconds. Authoritative restoration
+preserves keys, gates, clues, route hints, checkpoints, motion, questions and finale progress.
+Play resumes after both players are connected and synchronization is acknowledged.
+Recovery expiry ends the round with RECOVERY_FAILED.
+
+Recovery also repairs messages missed while offline:
+
+- A retained direction appears once even if its original delivery was missed.
+  Already displayed hints are deduplicated within the current round.
+- Reconnecting into a fresh lobby replays a private reset before applying restored
+  state, repairing a missed Play Again. Same-round paused recovery does not reset
+  open questions or typed answers.
+- An ended-round reconnect receives the authoritative result before ended-lobby
+  status. Duplicate result callbacks do not restart the victory transition.
+
+Known limits: tokens are held in client memory, so restarting the application loses
+the token. An absent player's seat stays reserved; if recovery is unavailable, restart
+the host for a fresh session. There is no mid-round restart agreement, persistent
+database, account system, TLS or host migration. Leaving a joined session does not
+free the seat. This open menu window remembers its token for the same server address
+and player name, so Join can reclaim that seat. Closing a hosted session stops that
+server and disconnects both players.
+
+See [networking contract](docs/networking/CONTRACT.md) for messages, callbacks and
+restore ordering, and [networking guide](docs/networking/README.md) for package structure.
+
+## Presentation
+
+Dark stone paths, deep-green grass, buried bones/skulls, glowing pumpkins, winding
+vines and sparse webs form the ruined garden. Stable world anchors and cached images
+avoid regenerating decoration every repaint. Margin stone patches and foliage do
+not change the map or collision. Camera borders cover the bounded view-buffer joins.
+
+Azure, Crimson and Amber have directional gameplay artwork, walking frames, shading
+and grounded shadows. Front-facing portraits are used in the menu and ending screen.
+Avatar selection is separate from route assignment. The server reserves distinct
+choices, the lobby marks the partner's choice unavailable, and selections persist
+across recovery and Play Again. Ready locks selection until the next lobby.
+
+The left question panel has parchment, wizard reactions and optional hints. Clue
+feedback stays neutral. Key interaction prompts sit beside the character to leave
+the face visible. Notifications and Team Chat have independent wrapped histories,
+scrolling and an adjustable split; sidebar width adapts to the window.
+
+The centre uses an ornate golden gate and full-width wall sections on the received
+blocked bank, plus a jeweled reliquary with animated purple fill. Props have stable
+centre anchors and may scroll naturally out of view. Final door leaves open to a
+readable settled pose. The finale wizard faces the viewer; victory uses a laughing
+raised-palms portrait. This portrait is static, with no speech or laughter audio.
+
+Generated assets and their prompt records live under `src/main/resources/`.
+Preview images, rejected samples and build output remain under ignored `target/`.
+
+## Development-only testing
+
+Development flags belong to GameServer and are off by default. Normal Host starts
+a normal server. For answer shortcuts, launch a separate server with:
 
 ```text
 --dev-shortcuts
 ```
 
-Start this server, then the two normal ClientMain configurations (`127.0.0.1 PlayerA`
-and `127.0.0.1 PlayerB`). The server prints a clear TEST MODE warning. Stand on each
-own key/clue, press E and submit `qqq`; it counts as correct only for a valid current
-interaction. At the eligible finale, submit `qqq` separately for each of the three
-questions. Surrounding whitespace is allowed; `QQQ`, `qqqq` and extra words are not
-shortcuts. Ordinary correct answers still work. Checkpoints and all validation remain.
+The exact trimmed lowercase answer `qqq` is accepted only for a valid active
+key/clue/finale question. It does not bypass traversal, checkpoints or Place Keys.
+Uppercase QQQ, qqqq and extra words are ordinary answers.
 
-For normal play, the assessed demo and submission, stop that server and use a normal
-GameServer configuration with **empty Program arguments** (or only the numeric port).
-Removing the argument requires restarting the server. Clients cannot enable the mode;
-in normal mode `qqq` is checked as an ordinary answer. The default port remains 5000;
-no shared gameplay configuration is changed.
+To test the centre without traversing both routes, duplicate the GameServer run
+configuration, name it Finale Test and use these Program arguments:
 
-This saves answer lookup, not traversal. It is not a finale-preview or recovery feature.
-Closing a client keeps its reserved server slot/progress, but a replacement client cannot
-reclaim it; restart the server and both clients for a fresh development session.
-An automatic completed-route finale preview is only proposed in the foundation hand-off,
-not implemented. Shortcut runs do not replace normal-answer full gameplay testing.
+```text
+--dev-finale-preview --dev-shortcuts
+```
 
-## Agreed rules and remaining features
+Stop any old server on port 5000 first. Start Finale Test, open two normal clients,
+choose Join with `127.0.0.1` in both, then both Ready. The server prepares both routes
+through existing answers/offerings and places both players on F, with the finale
+unopened at 0/3. Click inside the golden circle or press E and answer each question. Play Again repeats
+preview preparation only after both Ready. Startup and in-game notices identify test mode.
 
-- Implemented for all nine keys on each route: stand on your own key tile and press E.
-  Only that player can submit its active answer while still on the tile. Correct answers
-  collect once; wrong answers retain the question for unlimited retries without a penalty.
-- Each route's keys 1–3, 4–6 and 7–9 unlock gates 1, 2 and 3 respectively.
-- Implemented: **A's Clue n helps B's Choice n; B's Clue n helps A's Choice n.** Submit once per
-  clue per round, then disable it. Correct answer sends a correct direction to the other
-  player; wrong answer sends a wrong direction. Both outcomes show the answering player:
-  "Clue submitted. A direction has been sent to your partner."
-  The partner sees only the numbered direction. Only stepping on a trap costs a minute.
-- Clues and choices share matching route/number identities at A (4,3), (16,9), (26,3)
-  and B (4,43), (16,37), (26,43), using zero-based row/column coordinates. Former clue
-  tiles are floor; all other geometry is preserved. No lives or rescue systems.
-- Implemented: countdown and basic timeout loss. Not implemented: Ready/lobby integration;
-  the current countdown starts on two JOINs rather than the agreed two Ready states.
-- Implemented: shared-centre visibility remains limited to the 5 x 5 view. Both connected
-  players must finish all route gates and currently be in the centre to open or answer
-  the three-question finale. Either can answer; correct answers atomically fill one third
-  of the shared jar. Stale/duplicate answers cannot skip questions. At 3/3 both win.
-- Basic shared timeout loss is implemented. Result navigation, restart agreement,
-  post-victory lobby/full reset and detailed animations remain unfinished.
-- Networking milestone, not implemented: after either disconnect is detected, pause
-  gameplay and the shared timer for both players, blocking movement and answers while
-  preserving progression, consumed clues, hints and pending questions. Allow 30 seconds
-  from detection for server-issued-token reconnection. Resume only after both clients
-  are connected and synchronised; otherwise end the round and return to the lobby.
-  A new round requires both connected and Ready. Current presence tracking only supports
-  the interim clue policy; it does not implement this pause/recovery lifecycle.
-- Not implemented: a new round using the same map with reset progress and new questions.
-  The current restart helper resets positions and ordinary pending interactions only;
-  keys, gates, consumed clues, incoming hints, checkpoint releases, final assignments,
-  session, jar progress and victory remain intact. Full reset must clear progression;
-  recovery must restore it and resend private checkpoint status and numbered hints.
+For a normal-answer acceptance run, remove both flags and restart the server (or
+use normal Host). A preview/shortcut run does not replace full-route testing.
 
-## Next visual milestones (not implemented)
+## Verification and remaining acceptance
 
-- Four screens: Main Menu, Connection/Ready Lobby, Game and Result. Ready, restart
-  agreement, full reset and recovery must use authoritative server coordination;
-  there are no placeholder navigation buttons in this cosmetic pass.
-- Golden keys with server-confirmed collection animations.
-- Route gates progressing from black to silver steel; a gold final gate with opening animation.
-- Combined H/clue checkpoint glowing edges: suggested gold while waiting and brief green
-  on release. Release styling must never reveal clue correctness.
-- Reddish-purple elixir vessel with animated 0/3-3/3 filling.
-- Directional/walking animations for the approved blue Player A and crimson Player B designs.
-  Separate static transparent idle sprites are now implemented; the boards are never loaded.
+Run `mvn verify` to build and execute the unit, production-socket and offscreen
+Swing tests. Test servers use OS-assigned ports and do not need a live window.
+Coverage includes progression, traps, privacy, concurrent answers, movement,
+avatar reservations, heartbeat/reconnect, clock pause, fresh rounds and presentation.
+Recovery regressions also cover missed hints, duplicate outcomes and a real client
+missing Play Again while offline. See the latest verification record below.
 
-The static environment pass uses five generated standalone PNG resources under
-`src/main/resources/textures/environment/`: grass, sand-path, side-bricks, maze-wall
-and charcoal-stone.
-The built-in imagegen tool generated separate full-surface materials from the approved
-palette, not crops of either reference board. Full prompts are recorded in that directory's
-`generation-prompts.json`. This follows the material direction rather than claiming an
-exact reproduction. Cached images and fixed world anchors prevent repaint/camera flicker.
-Object colours/labels remain placeholders until individual replacement artwork is ready.
-PlayerAssets caches separate transparent blue-hooded A and crimson-caped B PNGs under
-`src/main/resources/sprites/players/`, with full built-in imagegen prompts recorded there.
-PlayerSpriteRenderer aligns feet consistently, adds soft ground shadows and separates
-both identities side-by-side on a shared tile. Only the current VIEW and server POS entries
-produce sprites; HIDE_PLAYERS clears the partner. Occupied object labels use a small badge
-above the artwork. There are no walking animations or visibility/network changes.
+Manual acceptance still needs:
 
-Directional animation remains blocked on production-ready assets. Two generated blue-player
-atlas trials repeated stride silhouettes and drifted between foot baselines; neither is loaded
-by the game. Both characters still use the approved static artwork. Before animation is wired,
-coordinate explicit STEP/SNAP/HOLD metadata for VIEW/POS with the networking owner: the current
-coordinate-only messages cannot reliably distinguish an adjacent teleport from a normal step.
-See the foundation hand-off for the proposed contract and asset requirements.
+1. Two real laptops on the intended Wi-Fi/hotspot, including Firewall and host IP.
+2. Full normal-answer gameplay and live disconnect/reconnect, recovery expiry and replay.
+3. Centre third answer through fill, both gate leaves opening, wizard welcome and result transition.
+4. Live keyboard focus, resizing, chat and performance on the target computers.
 
-The stone maze-wall PNG is retained as an unused asset; the active wall appearance is grass.
-Grass/path edges now add charcoal-black contact shadows and a narrow irregular fringe over sand.
-The renderer's single tuning block defaults to 32% peak opacity and a smooth fade over
-5% of a tile from the visible fringe edge, keeping the contact darkening out from under grass.
-Upper-left lighting makes shadows cast down/right stronger. The separate edge renderer
-uses only visible neighbours, combines corner shadows without darkening twice, and leaves
-adjacent grass tiles seamless. Object placeholders and player markers remain unobscured.
-The edge pass is now joined into one premultiplied-alpha overlay before resizing, removing
-per-tile filtering seams and transparent-green colour bleed. A separate weak frame shadow
-fades inward only beside actual brick margins. It adds no map walls or internal tile borders,
-does not shrink the square, and is painted below labels, the jar and sprites.
+Earlier user confirmations cover broad movement/gameplay and portions of the visual
+work; they do not verify every individual scenario above. Automated and offscreen
+checks are reported separately from live acceptance.
 
-StoneEdgingRenderer adds small charcoal-textured stones only along known grass-to-sand
-boundaries, with occasional moss overlap. Shapes and texture samples are world-anchored;
-rounded corners require visible adjoining paths, and the middle of each passage stays clear.
-The stones reuse the grass edge's existing contact shadow. Their standalone cached material
-is charcoal-stone.png; its built-in imagegen prompt is included with the other textures.
-The player renderer's existing shadow is now a flatter charcoal oval tied to the feet,
-with a soft outward fade and a slight lower-right offset. Static character assets are unchanged.
+## Source responsibilities and workflow
 
-The theme/environment passes are automatically checked; live focus, hover, resizing and
-two-client checks remain unverified until explicitly confirmed. Earlier user confirmations
-refer to the pre-polish gameplay, maze size and sidebar, not this new appearance.
-
-## Team starting points
-
-| Owner | Files / next task |
+| Area | Starting points |
 |---|---|
-| Harshan | `game/*`, map resources, UI classes except `NetworkClient`; keys/gates/clues integrated; owns visibility rules and permitted updates, coordinating routing and future recovery integration with networking |
-| Networking owner (Rathishan or Anusikan) | `GameServer`, `ClientHandler`, `Lobby`, `NetworkClient`; transport and handler wiring implement Harshan's visibility/update-routing requirements; coordinate Ready and recovery contracts |
-| Features owner (other teammate) | `GameTimer`, `QuestionBank`, `ChatRelay`, `questions.txt`; question assignment/checking, countdown and reset contracts |
-| Shared | Coordinate `Protocol.java`, `GameConfig.java` and test/dependency changes before parallel work |
+| Gameplay and UI | `game/*`, `client/*`, map resources; coordinate shared visibility and restore rules |
+| Networking | `net/*`, `GameServer`, `ClientHandler`, `NetworkClient`; transport, lobby, heartbeat and lifecycle |
+| Question/timer/chat services | `QuestionBank`, `GameTimer`, `ChatRelay`, question resources |
+| Shared interfaces | Coordinate changes to `Protocol.java`, `GameConfig.java`, message contracts and dependencies |
 
-The merged features branch supplies categorized questions, countdown and validated chat.
-Formal networking/features role selection remains to be recorded; preserve teammate work.
-See [the foundation hand-off](docs/two-player-foundation.md) for map resources,
-protocol changes, test coverage and the next integration sequence.
-
-## Git workflow
-
-Work on a feature branch, test, open a pull request and get teammate review before
-merging into `main`. Preserve existing changes before updating branches; do not
-replace the repository with the older ZIP. Keep `main` runnable.
+Preserve teammates' work. Use feature branches, verify changes and get review before
+merging into main. Do not replace the repository with an older ZIP. Detailed historical
+handoff notes remain in [the foundation handoff](docs/two-player-foundation.md).
+Committing, pushing and merging require the project's agreed approval; this local
+recovery correction does not perform those actions.
 
 
-## Dark garden visual milestone
-
-### Environment and frame
-
-Dark charcoal paving and deep-green grass replace the earlier sand/bright grass palette.
-The legacy SAND material identifier now loads dark paving. Buried bones/skulls and
-pumpkins decorate only visible blocked grass; decoration has no gameplay effect.
-Dark textured stone margins, winding vines with mixed-size leaves and sparse seeded
-webs frame the unchanged largest-fit maze square. Placement is stable across redraws.
-No extra terrain, hidden tiles, map coordinates or collision rules are introduced.
-
-### Characters and walking
-
-Blue/crimson avatars use approved elevated painterly four-direction artwork at 64%
-of tile height, with a common foot anchor, soft contact/cast shadows and side shading.
-Two cached frames animate confirmed adjacent VIEW/POS steps; side poses alternate a
-wide stride and narrow passing step. Idle resumes after 220 ms without another step.
-Direction-key input may turn the local character even when movement is blocked, but
-rejected moves do not start a new walking pulse. Trap tiles/returns, larger jumps and
-WIN/LOSE stop walking. Hidden partners are never drawn from retained animation history.
-The dark-gold girl has matching directional/walk assets ready; avatar selection and
-network avatar identity are still pending. Normal play retains blue/crimson routes.
-
-Existing messages lack movement-cause metadata: future one-tile non-trap teleports
-need an explicit snap hook coordinated with networking/reset/recovery. Full round
-reset must clear animation/history and confirmed-key effect state. No server or
-protocol files changed in this milestone. Wall-only partner turns are not transmitted.
-
-### Objects
-
-- Antique gold keys are smaller, with ground shadows. Standing on a key brings it
-  above the head; own-route KEY_FOUND starts an 850 ms rise/sparkle/fade effect once.
-  Wrong answers and cancellation never collect or animate a reward.
-- Clue/choice checkpoints use gold borders over path material; K/C/G/F number badges
-  are hidden, while authoritative IDs and numbered hints remain unchanged.
-- Steel route gates face their visible corridor with stone supports on known grass
-  banks. Horizontal passages use a 75-degree plan angle. Unlocked gate views become
-  floor. The final gate is gold, with a static open pose at progress 3/3.
-- Traps use a recessed stone spike pit over path ground instead of red/T placeholders.
-  The existing server checkpoint return and shared 60-second deduction are unchanged.
-- The existing progress jar stays near F. The reddish-purple elixir redesign,
-  filling animation and gate-opening animation remain planned.
-
-### Verification and remaining integration
-
-Maven offline verify passed 122 tests, with zero failures/errors/skips. Rendering checks
-cover clipping, foot anchoring, privacy, walking timing, distinct side-leg silhouettes,
-trap bounds and existing gameplay/socket regressions. Installed asset/game previews
-were rendered and inspected. User approved the garden/frame appearance and trap design;
-front/back walking was reported working. Revised side walking still needs live testing.
-No new live Swing results are claimed. Check all directions, stop/wall/checkpoint
-behaviour, traps, shared-centre separation, resizing, focus, chat and WIN/LOSE manually.
-
-Asset generation records are beside the image resources. Preview files, rejected
-samples and backups stay under ignored target/. No IDE settings or build output belong
-in the commit. Host/Join menus, avatar selection, Ready-triggered start, full reset and
-recovery remain future integration work, subject to the current teammate baseline.
-
-Planned menu flow: Main Menu -> Host Game or Join Game -> connected lobby with both
-players Ready -> Game -> Result. Host starts one server and connects its own player;
-Join accepts the host address. Main menu/result/restart flows are not implemented here.
+Recovery-only verification (13 November 2026): offline Maven verify passed **258 tests**,
+with zero failures, errors or skipped tests. This includes seven new regression
+tests for the recovery corrections. Build output includes the game JAR. No live
+two-laptop or graphical acceptance is claimed. Changes remain local and uncommitted.
 
 
-## Wizard question UI (local implementation; live checks pending)
-
-- A small, gently pulsing key hint uses only the current authoritative centre tile.
-  It hides while a question is open, on key collection, on leaving the key and after
-  WIN/LOSE. It passes mouse clicks through to preserve maze click-to-focus.
-- Pressing E keeps the existing INTERACT flow. Only the received server question
-  reveals the approved large wizard and a parchment question panel on the left.
-  The portrait and scroll are decoded/reduced once; a brief local dust entrance
-  runs on opening, not on every key-tile visit. No modal dialog or gameplay pause.
-- On wide windows the left column uses existing decorative wall space, retaining
-  maze bounds. Smaller windows reserve a column beside the maze, which then fits
-  the remaining space; parchment can scroll vertically. Server visibility is still 5x5.
-- Key/clue/finale messages, free key retries, one-use neutral clues, shared finale
-  progress, cancellation and movement-focus restoration reuse existing actions.
-- Notifications and Team Chat use matching teal/gold frames, serif text and themed
-  scrollbars. Histories, adjustable divider, 220-pixel sidebar width, Send/Enter and
-  independent scroll-follow behaviour remain in place.
-- UI files separate cached artwork (WizardAssets), portrait entrance (WizardPortrait),
-  scroll painting (ParchmentPanel), controls (QuestionPanel/AnswerField), positioning
-  (WizardPlayArea), key hint (InteractionPrompt) and sidebar frame (DungeonSectionBorder).
-- No server/protocol/game-state or map edits. Menus, avatar selection, recovery and
-  full reset remain separate milestones. Round reset must clear wizard/prompt end state.
-- Manual checks: enter a key tile, press E, read/answer/retry/cancel, move away,
-  test clues/finale and WIN/LOSE; resize wide/narrow; use chat, divider and scrollbars;
-  verify Tab/Enter and clicking the maze restores movement focus. No live Swing
-  results are claimed. Generated asset records are in sprites/ui/generation-prompts.json.
-
-Wizard UI verification: full offline Maven verify passed 126 tests, no failures/errors/skips;
-wide and narrow offscreen previews were inspected and text spacing refined.
-Live keyboard/visual acceptance remains pending; changes are not committed or pushed.
+Word-answer hint update (13 November 2026): the server sends private
+`QUESTION_HINT_AVAILABLE <active-id> <0|1>` metadata after a question and alongside
+shared final questions/restoration. The client shows Need a hint? only for an eligible
+current question. Hint requests remain server-validated and read-only. Rebuild and
+restart both clients and the server together for this additional metadata.
 
 
-### Wizard readability and feedback refinement
-
-- Key hint uses brighter, nearly steady sans-serif lettering. Questions use wrapped,
-  dark 17-point sans-serif text on parchment with one vertical scrollbar.
-- The parchment overlaps the wizard base to remove the visible gap. Transparent
-  overlapping components disable optimized sibling painting; the viewport uses
-  simple scrolling to avoid copying stale background pixels over artwork.
-- Server-confirmed key/finale answers show a pleased wizard and "Correct! Well done."
-  Wrong key/finale answers show a stern wizard and "Wrong - try again."
-  Clues always retain a neutral portrait and "Clue submitted." No correctness is inferred.
-- Completed key/clue feedback remains for 1.6 seconds; a new question cancels that
-  pending close. Answer controls are disabled during completion feedback.
-- Reaction PNGs are generated separately from the approved portrait using built-in
-  imagegen; source names and the expression-edit prompt are recorded with UI assets.
-- Development shortcuts remain server-only and default-off. Use `--dev-shortcuts`
-  (with the hyphen) on GameServer, then enter `qqq` into the normal answer field.
-  The launch flag does not control client artwork or layout.
-- Manual checks still needed: repeated wrong/correct answers, scrolling a long question,
-  resizing/repainting while moving, clue neutrality and both finale displays.
+Word-hint verification (13 November 2026): full offline Maven verify passed **262 tests**,
+zero failures, errors or skipped tests, including word-answer hint coverage, numeric
+exclusion, clue preservation, availability rendering and requester-only socket routing.
+Live visual acceptance remains pending. Nothing committed or pushed.
 
 
-### Optional question hints and checkpoint reminders
+Connection retry correction (13 November 2026): the menu waits for an accepted
+lobby (with a bounded wait), not just a TCP socket. Full-game/rejection errors stay
+visible when late background work completes and wrap within the connection card.
+A new Host attempt waits for this window's previous hosted server to stop before
+binding port 5000. An unrelated standalone server is never stopped automatically.
+When replaying against a continuing server, use Play Again on the result page;
+returning to Main Menu still leaves the session and does not free reserved seats.
 
-- The parchment offers **Need a hint?** for KEY and FINAL questions. One short hint
-  appears only when requested, without collecting keys, consuming clues, advancing
-  final progress or deducting time. The normal countdown continues.
-- QuestionBank loads `question-hints.txt`: `exact prompt|guidance`. All current 50 KEY
-  and 10 FINAL prompts have guidance. `questions.txt`, category pools, constructors,
-  answer checking and selection APIs retain their existing format and behavior.
-  New or reworded prompts need matching hint entries; otherwise the server reports
-  that guidance is unavailable. Custom stream-loaded banks can omit hints.
-- Shared interface addition: `REQUEST_HINT <active-id>` -> requester-only
-  `QUESTION_HINT <active-id> <guidance>`. Server validates player/session, position,
-  active token, availability and finale eligibility. Repeated requests are stable.
-  Rejections use existing INTERACTION statuses. CLUE is deliberately excluded.
-  Clients ignore hints for closed/replaced questions. Rebuild client/server together;
-  networking and question-service owners should preserve these contracts.
-- A blocked checkpoint movement produces requester-only
-  `INTERACTION - CHECKPOINT_WAIT <action>`. It explains whether the player must
-  answer their clue, await their partner's direction, or both. One notice per unmet
-  state avoids held-key flooding, preserves the open question and leaves chat usable.
-- Route gates now use near-black iron, cold highlights, pointed bars and dim reddish
-  lock details with darker supports. The golden final gate remains distinct.
-- Manual checks remain: hints for keys/finale, stale responses, longer parchment
-  content while resizing, the three checkpoint reminders, gate visibility and focus.
+Question-scroll correction: the parchment frame, both rolls, heading and answer
+controls remain fixed while the question/hint body scrolls. Narrow-window spacing
+keeps the controls and text clear of the lower roll. Main Menu during a session
+asks Leave game / Cancel and warns the host that leaving disconnects both players.
 
 
-### Server-authoritative free movement (working branch)
-
-- Modern clients hold WASD/arrows to request small steps every 50 ms. Opposite and
-  perpendicular keys select the most recently pressed direction; there is no diagonal
-  speed bonus. Releasing keys, typing, opening questions, losing focus, disconnecting
-  or receiving WIN/LOSE stops input. The server has no continuing movement intent.
-- Positions retain map row/column plus signed fixed-point offsets from the cell centre.
-  1000 units equal one tile; each accepted request moves up to 120 units. The server rejects
-  requests closer than 45 ms apart. Clients never send target coordinates or speed.
-- A 160-unit foot collision radius blocks grass, route boundaries and closed gates.
-  Keys/clues remain numbered interaction areas; E works while inside the current area.
-  Moving within it preserves the pending question; leaving invalidates it. An unreleased
-  clue checkpoint centres and holds the player until both existing requirements are met.
-- Trap entry is handled once on the server, deducting one minute and snapping back to
-  the choice centre. Position-only restart also clears offsets. Existing answer rules,
-  hints, gates, shared finale, chat and timer remain authoritative.
-- Protocol addition: `STEP <UP|DOWN|LEFT|RIGHT|STOP>`; STOP selects free mode and
-  acknowledges the position. `MOTION <id> <row> <col> <offsetX> <offsetY> <facing>
-  <version> <STEP|SNAP|HOLD>` sends a monotonic authoritative revision. Modern clients
-  ignore stale revisions and interpolate only confirmed nearby positions. SNAP never
-  walks across the map. Old MOVE remains a compatibility path for legacy clients/tests;
-  once a player selects STEP, the handler rejects MOVE for that player.
-- The server sends unchanged route-filtered 5x5 VIEW data on cell changes, never extra
-  tiles for rendering. A closer four-tile camera uses the outer received tiles as a
-  movement buffer, with a fixed decorative vine rim. Partner MOTION follows the same shared-centre filter as
-  POS; unjoined sockets receive no positions. No terrain is generated or resized.
-- Networking/recovery integration must preserve offsets, facing and motion revisions,
-  send a SNAP with the authoritative VIEW on restore/reset, and disable input while
-  paused. This change does not implement heartbeat recovery, Ready or full round reset.
-- Rebuild server and both clients together. Manual checks remain: free movement across
-  both paths, wall/gate corners, checkpoint wait states, traps, keys/clues and finale,
-  typing/focus/Alt-Tab, resize/camera pans and two-laptop latency. Automated checks do
-  not establish live Swing smoothness or LAN performance.
+Connection-retry verification (13 November 2026): full offline Maven verify passed **268 tests**,
+zero failures, errors or skipped tests. This includes fixed parchment scrolling,
+connection error persistence, join acceptance/timeout and hosting again on the same
+port after timeout and shutdown. The minimum-size connection error preview was
+inspected offscreen. Live Host/Join interaction and two-laptop acceptance remain
+pending. Nothing was committed or pushed.
 
 
-### Walking speed and camera refinement
-
-- Normal walking is now 2.4 tiles/second (120 units per 50 ms request), up from 1.6.
-  Wall contact clamps the final small step to the collision boundary.
-- The camera follows the same interpolated confirmed world position as the character.
-  Duplicate actor targets do not restart interpolation; STOP settles with HOLD instead
-  of a teleport SNAP.
-- Environment artwork is cached at the actual viewport resolution and rebuilt only
-  for a new VIEW or resize. Actors/objects remain dynamic. No extra map tiles are cached.
-- Frame shadows stay fixed to the viewport edge. Both game sockets enable
-  TCP_NODELAY for small input updates. No camera translation exposes black strips.
-- Live checks still needed: walking pace, background stability, stopping, corners,
-  resize/camera fog strips and performance on two laptops.
+Finale-circle correction (13 November 2026): the visible gold seal and server
+interaction share one ellipse in map coordinates, including fractional player
+offsets. E no longer requires the single F tile. Clicking a received floor point
+inside the circle sends the existing INTERACT; the server still validates the
+player's position, both players' presence and completion of all six route gates.
+Outside the seal, centre interaction explains how to enter the final puzzle instead
+of asking for a key/clue. A bottom-of-courtyard prompt says Click inside circle or
+press E. The gold surface is filled completely, with visible engraved inner rings
+and spokes, clipped to received floor. CENTRE metadata keeps it world-anchored;
+no additional terrain or player position is disclosed and no new wire message is added.
 
 
-### Smooth camera and bounded view buffer
+Finale-circle verification (13 November 2026): full offline Maven verify passed **275 tests**,
+zero failures, errors or skipped tests. New checks cover multi-tile/fractional circle
+interaction, eligibility, shared real-socket finale opening, camera-correct clicks,
+pause gating and a fully filled floor-clipped gold seal. An offscreen courtyard
+preview was inspected. Live acceptance remains pending. Nothing committed or pushed.
 
-The earlier fixed-frame workaround removed black bands but caused one-tile camera jumps.
-Free movement now renders a closer four-tile span inside the same largest-fit square.
-The server still sends exactly 5x5 route-filtered tiles; the outer strip supplies the
-camera buffer. A fixed dark-green vine rim covers 0.16 tile on each edge. Camera limits
-keep every pixel inside that rim within the current authorised view, even during delayed
-updates. There is no extra map request, historical terrain cache or inferred terrain.
 
-Camera translation and actor drawing use the same interpolated world position. Changing
-the VIEW origin by one cell therefore cancels the corresponding local-coordinate shift;
-normal cell crossings do not recenter the camera by a full tile. Traps and restart snaps
-remain immediate. Legacy tile clients keep their existing presentation.
+## Main Menu rejoin (14 November 2026)
 
-Live checks remain: walking across several cells on both axes, immediate reversals,
-stopping, traps, resizing, question controls, focus and two-laptop latency. Automated
-geometry/image checks do not establish live frame rate or network smoothness.
+Returning to Main Menu closes the joined socket while privately retaining that
+player's token in this menu window's memory. Choose Join with the same server address
+and player name to reclaim the existing slot; it does not add a third player.
+The prior avatar, route and server progress remain authoritative. During recovery,
+the game resumes after restoration/synchronization. After timeout or recovery expiry,
+the result page is restored, where Play Again requests a fresh lobby for both players.
+Returning after recovery expiry never resumes the expired round.
 
-### Overgrown viewport surround
+If the server restarted and rejects the old token as UNKNOWN, the client opens a new
+socket and sends a normal JOIN. A brief BUSY response is retried within a bounded wait
+while the previous socket finishes closing. No private token is displayed, logged or
+written to disk. Changing address/name, using another app window or restarting the
+application does not reuse this window's saved identity. Host still starts a fresh
+server; leaving a hosted session still stops it. No server seat-removal, timer or
+gameplay rule changed. Earlier notes requiring a server restart after every menu
+exit are superseded for a saved same-window/same-address/same-name joined session.
 
-The visible stone rim and broad masonry margins are replaced by deep-green garden
-texture and winding vines. The narrow opaque foliage edge still covers the camera
-buffer; mixed leaves soften its outline. Decorations remain screen-anchored and
-contain no map information. Existing sparse webs are retained in the outer margins.
 
-### Free-movement milestone verification
+Menu-rejoin verification (14 November 2026): full offline Maven verify passed **281 tests**,
+zero failures, errors or skipped tests. Six new menu-rejoin tests cover saved-name/
+address matching, timeout result restoration and Play Again, active motion recovery,
+fresh JOIN after server restart, quick return while the old connection detaches,
+and recovery expiry without resuming the ended round. All tests use local production
+sockets/offscreen components; live graphical and two-laptop acceptance remain pending.
+Nothing committed or pushed.
 
-- [x] Maven offline verify: 150 tests passed; zero failures, errors or skips.
-- [x] User reported that the updated movement and presentation work fine.
-- [ ] Detailed individual manual scenarios and two-laptop latency checks remain unverified.
 
-This general live confirmation does not mark every manual checklist item as complete.
-Rebuild server and clients together for STEP/MOTION. Recovery integration must preserve
-fractional offsets, facing and revisions; Ready, full reset and recovery remain separate work.
+Centre placement/readability correction (14 November 2026): the fixed parchment
+header has additional top clearance so The Final Trial does not overlap the gold
+border. The elixir is now at (F-row, F-col + 2), entirely outside the circle on its
+right. FinaleLayout shares that position between renderer and server. Its floor
+cell is a solid pedestal for both free steps and legacy movement; players can walk
+around it through the surrounding courtyard. No map file or message format changed.
+Player/prop drawing is sorted by feet so players behind the pedestal do not draw
+over it; the existing 0/3–3/3 purple fill and shared progress are unchanged.
+
+The north-bank gate now uses uniform frame scaling at its natural artwork aspect
+ratio, with an upright 1.5-tile height and matching wall sections. Its base remains
+at the grass/stone boundary. The sprite extends upward only over received blocked
+cells; camera cropping can naturally hide parts outside the current view. Both
+door leaves retain their existing opening timeline and settled pose. No new world
+beyond the gate is added. Rebuild/restart server and both clients for the pedestal
+collision; this supersedes the older decorative-only elixir placement description.
+
+Centre-layout verification (14 November 2026): full offline Maven verify passed **286 tests**,
+zero failures, errors or skipped tests. Checks include pedestal blocking from four
+sides, walking around it, fill rendering, natural gate aspect ratio and leaf visibility.
+Offscreen parchment/courtyard/closed/open gate previews were inspected. Live graphical
+and two-laptop acceptance remain pending. Nothing committed or pushed.
+
+
+Avatar contrast and closer elixir (14 November 2026): Azure, Crimson and Amber now
+share deeper directional shading in both idle and walking artwork. At asset load,
+each of the 24 walking poses matches its avatar/direction's idle shadow, midtone
+and highlight luminance. Alpha and colour proportions are retained; images are
+cached, with no pixel processing during repaint and no source PNG replacement.
+Side-by-side previews and luminance measurements were checked for all directions.
+
+The elixir artwork and solid one-tile pedestal rectangle move 0.25 tile inward,
+to a left edge of F-col + 1.75, immediately outside the circle's rightmost rim.
+FinaleLayout shares the fractional shift with rendering and free foot collision.
+Legacy tile-centre movement still rejects the occupied pedestal cell. The jar
+retains its size, fill/progress and depth ordering. Rebuild/restart clients and
+server together so this fractional collision boundary agrees.
+
+Latest verification (14 November 2026): full offline Maven verify passed **288 tests**,
+zero failures, errors or skipped tests. All 24 walking frames match the idle tonal
+range within the regression tolerance; transparency, animation silhouettes, shadows
+and the closer pedestal collision checks pass. Offscreen avatar and courtyard
+previews were inspected. Live acceptance remains pending. Nothing committed or pushed.
+
+
+## Moonlit menu and final arrival seal (14 November 2026)
+
+The approved introduction retains its composition, clothes and scenery, with subtle face/hair differences for both boys. Avatar selection uses separate transparent
+front-facing Azure, Crimson and Amber portraits, equal teal glass cards, polished gold
+frames and a highlighted selected card. Text, mouse/keyboard choices, Continue, Back,
+Host/Join and Ready remain live controls. The moon remains visible as the window resizes.
+Gameplay sprites/animation are separate and keep their existing elevated art and depth.
+
+All three Wonders pairings preserve their original clothes, scenery and composition, with the same subtle boy face/hair differences as the introduction and selection portraits. Azure + Amber, Azure + Crimson
+and Crimson + Amber are selected using the authoritative avatar pair in either route order.
+The previous gate ending page is replaced. Victory has one upper-right Back to Main Menu
+control; timeout/recovery-failure pages retain Play Again and game/chat navigation.
+Returning to a game menu still requires the existing leave confirmation.
+
+Two matching curved vine-and-flower fences surround the final circle, with equal left/right
+entrances. Server foot collision blocks both rail arcs; legacy moves cannot jump across them.
+The slender jar stands outside the seal at front-right, anchored at F-row+1, F-col+1.75,
+with a .70-tile footprint shared by rendering and collision. This supersedes the older
+one-tile jar placement notes above. Its purple fill remains server-driven, 0/3 through 3/3.
+Both players must stand inside the question circle while answering the final questions.
+
+The final arrival step adds FINAL_EXIT <sessionId> <arrivalCount>. Recovery restores this
+armed stage instead of incorrectly opening the gate at 3/3. It preserves stopped time,
+the full jar and player positions; normal 30-second disconnect recovery still applies.
+Rebuild and restart server and both clients together for the new geometry/message.
+
+
+Final local verification (14 November 2026, 05:04 +05:30): offline Maven verify passed 298 tests with zero failures, errors or skips, and built the JAR. The full suite includes real local production sockets, two-player traversal and final arrival activation. Offscreen menu/finale previews and a separate live-control/fade timing probe passed. Native desktop and two-physical-laptop Wi-Fi/Firewall acceptance remain pending.
+
+The approved parchment How to Play card appears after avatar selection and before Host/Join.
+Understood (or Enter) continues; Escape returns to selection. The card explains movement,
+keys, hints, gates, clues, chat, the final question circle, the separate golden platform and
+the shared timer. Screen margins use a cached blurred backdrop; baked-in buttons and text
+are never mirrored. The engraved gate platform has two standing marks and a visible gap
+from the question fence; its displayed position and server arrival checks share geometry.
