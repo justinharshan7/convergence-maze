@@ -39,7 +39,7 @@ final class PlayerSpriteRenderer {
 
     static void paint(Graphics2D graphics, int team, double x, double y, double size,
                       int slot, PlayerFacing facing, int frame) {
-        var sprite = frame < 0 ? PlayerAssets.forTeam(team, facing)
+        var sprite = frame < 0 ? PlayerAssets.forAvatar(team, facing)
                 : PlayerWalkAssets.forAvatar(team, facing, frame);
         Rectangle2D target = bounds(sprite, x, y, size, slot);
         Graphics2D player = (Graphics2D) graphics.create();

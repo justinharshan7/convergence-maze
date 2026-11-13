@@ -9,7 +9,7 @@ import java.awt.geom.Path2D;
 final class DungeonSectionBorder extends TitledBorder {
     DungeonSectionBorder(String title) {
         super(BorderFactory.createEmptyBorder(), title, LEADING, TOP,
-                new Font(Font.SERIF, Font.BOLD, 18), GameTheme.TEXT);
+                new Font(Font.SERIF, Font.BOLD, 21), GameTheme.TEXT);
     }
 
     @Override public Insets getBorderInsets(Component component) {
@@ -37,7 +37,7 @@ final class DungeonSectionBorder extends TitledBorder {
             g.setColor(GameTheme.GOLD);
             g.drawLine(9, 37, width - 10, 37);
             g.setFont(getTitleFont());
-            g.setColor(GameTheme.TEXT);
+            g.setColor(GameTheme.GOLD);
             g.drawString(getTitle(), 23, 26);
             for (int cx : new int[]{10, width - 11}) {
                 for (int cy : new int[]{10, height - 11}) {

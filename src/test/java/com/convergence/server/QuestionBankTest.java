@@ -130,20 +130,32 @@ public class QuestionBankTest {
         } finally { pool.shutdownNow(); }
     }
 
-    @Test public void hintContentCoversKeysAndFinalsAndPreservesLegacyLoads() throws Exception {
+    @Test public void hintContentCoversAllWordAnswersAndPreservesLegacyLoads() throws Exception {
         QuestionBank bank = loaded();
-        for (var category : List.of(KEY, FINAL)) for (var question : bank.questions(category)) {
+        int words = 0, numbers = 0;
+        for (var category : List.of(KEY, CLUE, FINAL)) for (var question : bank.questions(category)) {
             String hint = bank.hint(question);
+            if (question.answer.matches("[0-9]+")) {
+                assertEquals(question.text, "", hint);
+                numbers++;
+                continue;
+            }
+            words++;
             assertFalse(question.text, hint.isBlank());
             assertFalse(hint.contains("\n"));
             assertFalse(hint.equalsIgnoreCase(question.answer));
             assertSame(question, bank.questions(category).stream()
                     .filter(q -> q.text.equals(question.text)).findFirst().orElseThrow());
         }
-        for (var question : bank.questions(CLUE)) assertEquals("", bank.hint(question));
+        assertEquals(53, words);
+        assertEquals(27, numbers);
+        var word = bank.questions(KEY).stream().filter(q -> !bank.hint(q).isBlank()).findFirst().orElseThrow();
+        for (String numeric : List.of("0", "-12", "+15", "3.14", ".5")) {
+            assertEquals("", bank.hint(new QuestionBank.Question(word.text, numeric)));
+        }
         bank.load(input("Legacy question?|answer"));
         assertEquals("", bank.hint(bank.random()));
         bank.load();
-        assertFalse(bank.hint(bank.random()).isBlank());
+        assertTrue(bank.questions(KEY).stream().anyMatch(q -> !bank.hint(q).isBlank()));
     }
 }

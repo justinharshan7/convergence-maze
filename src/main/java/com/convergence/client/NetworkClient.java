@@ -75,9 +75,69 @@ public class NetworkClient {
         closing = false;
         Socket first = SocketConnector.open(host, port, NetConfig.CONNECT_TIMEOUT_MS);
         BufferedReader in = attach(first);
-        Thread t = new Thread(() -> listen(in, onMessage, onDisconnect), "network-listener");
-        t.setDaemon(true);
-        t.start();
+        startListener(in, onMessage, onDisconnect);
+    }
+
+    // Main-menu re-entry uses the same token/restore protocol as automatic recovery.
+    // UNKNOWN means the server restarted; BUSY allows the old socket time to detach.
+
+    public boolean connectPlayer(String host, int port, String name, String token,
+                                 Consumer<String> onMessage, Runnable onDisconnect) throws IOException {
+        if (token == null) {
+            connect(host, port, onMessage, onDisconnect);
+            send(Protocol.JOIN + " " + name);
+            return false;
+        }
+        this.host = host;
+        this.port = port;
+        closing = false;
+        long deadline = System.nanoTime() + NetConfig.CONNECT_TIMEOUT_MS * 1_000_000L;
+        while (!closing && System.nanoTime() < deadline) {
+            Socket candidate = SocketConnector.open(host, port, NetConfig.CONNECT_TIMEOUT_MS);
+            try {
+                BufferedReader reader = attach(candidate);
+                int left = (int) Math.max(1, (deadline - System.nanoTime()) / 1_000_000L);
+                candidate.setSoTimeout(left);
+                send(NetProtocol.RECONNECT + " " + token);
+                String first = reader.readLine();
+                NetMessage reply = NetMessage.parse(first);
+                if (first != null && reply.command().equals(NetProtocol.SESSION)) {
+                    candidate.setSoTimeout(readTimeoutMillis);
+                    deliver(first, onMessage);
+                    startListener(reader, onMessage, onDisconnect);
+                    return true;
+                }
+                closeSocket();
+                if (reply.command().equals(NetProtocol.RECONNECT_FAILED)
+                        && reply.arg(0).equals(NetProtocol.REASON_UNKNOWN)) {
+                    if (closing) throw new IOException("Connection attempt cancelled");
+                    connect(host, port, onMessage, onDisconnect);
+                    send(Protocol.JOIN + " " + name);
+                    return false;
+                }
+                if (!reply.command().equals(NetProtocol.RECONNECT_FAILED)
+                        || !reply.arg(0).equals(NetProtocol.REASON_BUSY)) {
+                    throw new com.convergence.net.common.ConnectionException(NetError.RECONNECT_REJECTED,
+                            "returning to game");
+                }
+            } catch (IOException | RuntimeException error) {
+                try { candidate.close(); } catch (IOException ignored) { }
+                throw error;
+            }
+            try { Thread.sleep(75); }
+            catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+                throw new IOException("Connection attempt cancelled", error);
+            }
+        }
+        throw new com.convergence.net.common.ConnectionException(NetError.RECONNECT_REJECTED,
+                "previous connection is still closing");
+    }
+
+    private void startListener(BufferedReader reader, Consumer<String> onMessage, Runnable onDisconnect) {
+        Thread thread = new Thread(() -> listen(reader, onMessage, onDisconnect), "network-listener");
+        thread.setDaemon(true);
+        thread.start();
     }
 
     public void send(String msg) {

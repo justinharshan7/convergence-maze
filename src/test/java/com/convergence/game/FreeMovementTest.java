@@ -81,6 +81,7 @@ public class FreeMovementTest {
             var question=state.interact(p.id);
             state.answer(p.id,question.id(),KeyProgressTest.solution(question.text()));
         }
+        KeyProgressTest.openGate(state, maze, p, 1);
         p.row=row;p.col=col;p.offsetX=0;p.offsetY=0;
         for(int i=0;i<7;i++) step(state,p,direction);
         assertEquals(gate.row(),p.row);assertEquals(gate.col(),p.col);

@@ -36,6 +36,13 @@ public final class GameLines {
         return Protocol.HINT + " At Choice " + hint.choice() + ", go " + hint.direction() + ".";
     }
 
+    // Availability is server-owned; the client never receives the answer to classify it.
+
+    public static String hintAvailability(GameState state, int playerId, String questionId) {
+        boolean available = state.questionHint(playerId, questionId).status().equals("QUESTION_HINT");
+        return Protocol.QUESTION_HINT_AVAILABLE + " " + questionId + " " + (available ? 1 : 0);
+    }
+
     public static String finalProgress(FinalPuzzle.Snapshot snapshot) {
         return Protocol.FINAL_PROGRESS + " " + snapshot.sessionId() + " "
                 + snapshot.completed() + " " + snapshot.total();
@@ -45,6 +52,10 @@ public final class GameLines {
         return Protocol.FINAL_PUZZLE + " " + snapshot.sessionId() + " " + snapshot.questionId()
                 + " " + snapshot.completed() + " " + snapshot.total() + " " + snapshot.letters()
                 + " " + snapshot.prompt();
+    }
+
+    public static String finalExit(GameState state) {
+        return Protocol.FINAL_EXIT + " " + state.finalSnapshot().sessionId() + " " + state.finalExitCount();
     }
 
     public static String win(FinalPuzzle.Snapshot snapshot) {

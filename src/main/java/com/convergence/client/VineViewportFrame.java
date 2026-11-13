@@ -31,8 +31,10 @@ final class VineViewportFrame {
             double length = side / scale;
             GardenFramePainter.edge(foliage, 0, 0, length, 1, false, 471);
             GardenFramePainter.edge(foliage, length, 0, length, -1, false, 820);
-            GardenFramePainter.edge(foliage, 0, 0, length, 1, true, 621);
-            GardenFramePainter.edge(foliage, length, 0, length, -1, true, 352);
+            // Horizontal stems run left from their start: anchor at the right-hand corner.
+
+            GardenFramePainter.edge(foliage, 0, length, length, 1, true, 621);
+            GardenFramePainter.edge(foliage, length, length, length, -1, true, 352);
         } finally {
             foliage.dispose();
         }

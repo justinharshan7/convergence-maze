@@ -9,13 +9,17 @@ import java.io.IOException;
 /** OWNER: Harshan. Cached transparent idle sprites; padding is measured once for foot alignment. */
 final class PlayerAssets {
     record Sprite(BufferedImage image, int left, int top, int width, int height) {}
-    private static final Sprite[] PLAYERS = {load("player-a-blue.png"), load("player-b-crimson.png")};
+    private static final Sprite[] PLAYERS = {load("player-a-blue.png"), load("player-b-crimson.png"),
+            load("player-girl-gold-directions.png", 0)};
 
     private static final Sprite[][] DIRECTIONS = {
-        loadDirections("player-a-directions.png"), loadDirections("player-b-directions.png")
+        loadDirections("player-a-directions.png"), loadDirections("player-b-directions.png"),
+        loadDirections("player-girl-gold-directions.png")
     };
 
     private PlayerAssets() {}
+
+    static Sprite forAvatar(int avatar, PlayerFacing facing) { return forTeam(avatar, facing); }
 
     static Sprite forTeam(int team, PlayerFacing facing) {
         if (team < 0 || team >= DIRECTIONS.length) throw new IllegalArgumentException("Unknown route");

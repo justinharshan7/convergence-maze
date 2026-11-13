@@ -1,43 +1,20 @@
-# Optional KEY/FINAL guidance: exact question prompt|hint
-# Keep questions.txt and its existing format unchanged. No clue-direction hints here.
-What is 12 + 8?|Break the first number into a ten and some units, then add the units.
-What is 9 × 7?|Multiply nine by seven, or subtract seven from ten times seven.
-What is 100 divided by 4?|Split one hundred into four equal groups.
-What is the square root of 81?|Find the positive number that gives eighty-one when multiplied by itself.
-How many sides does a hexagon have?|The prefix hexa describes the number of edges.
-What is 15 percent of 200?|Find ten percent first, then add half of that amount.
-What comes next: 2, 4, 8, 16, ?|Each term doubles the previous term.
-What comes next: 1, 1, 2, 3, 5, ?|Add the previous two terms to get the next one.
-What is 3 cubed?|Multiply three by itself, then by itself once more.
-How many degrees are in a right angle?|A right angle is one quarter of a full turn.
+# Optional guidance for word-answer KEY, CLUE and FINAL questions.
+# Exact question prompt|hint. Numeric answers deliberately have no hint.
+# These are riddle hints; HINT messages still carry the partner route direction.
 Which planet is known as the Red Planet?|Think of the rusty-looking planet named after a Roman god of war.
 What gas do plants absorb during photosynthesis?|Plants take in a gas that animals breathe out.
 What is the chemical symbol for gold?|Its symbol comes from the Latin name aurum.
 What is the largest planet in our solar system?|Think of the gas giant with the Great Red Spot.
-How many continents are commonly recognized?|Use the common model that separates Europe and Asia.
 What is the capital of Japan?|Think of the city where Japan's emperor lives.
-What is the freezing point of water in Celsius at standard atmospheric pressure?|It is the boundary between negative and positive Celsius temperatures.
 What is the opposite of north?|Imagine the direction at the bottom of a standard compass.
 What does CPU stand for?|Expand the initials for the computer's main processor.
 What does RAM stand for?|Expand the initials for memory with direct access to any location.
 Which data structure follows FIFO?|Think of people waiting in line: the first arrival leaves first.
 Which data structure follows LIFO?|Think of a pile of plates: the last one added is removed first.
 What does HTML stand for?|Expand the initials for the markup language used to structure web pages.
-What binary number represents decimal 5?|Use place values four, two and one. Choose the values that add to five.
-How many bits are in one byte?|A byte contains two groups of four binary digits.
 What keyword declares a class in Java?|Think of the Java declaration that defines a blueprint for objects.
 Which Java keyword is used for class inheritance?|A subclass uses this keyword before naming its parent class.
-What is the result of 17 modulo 5?|Divide seventeen into groups of five and count what is left over.
 What comes next: A, C, E, G, ?|The sequence skips one letter of the alphabet each time.
-What comes next: 3, 6, 12, 24, ?|Each term is twice the previous term.
-What is 15 × 4?|Multiply ten by four and five by four, then add those results.
-What is 144 divided by 12?|Find how many groups of twelve fit into one hundred and forty-four.
-What is the square root of 169?|Find the positive number whose square is one hundred and sixty-nine.
-How many sides does an octagon have?|The prefix octa describes the number of edges.
-What is 25 percent of 80?|A quarter of the whole gives the required percentage.
-What comes next: 5, 10, 20, 40, ?|Double the previous number to continue the pattern.
-What is 2 to the power of 6?|Multiply six copies of two together.
-How many degrees are in a straight angle?|A straight angle is half of a full turn.
 Which planet is closest to the Sun?|Think of the small, innermost planet named after a Roman messenger god.
 What is the chemical symbol for iron?|Its symbol comes from the Latin name ferrum.
 What is the capital of France?|Think of the city known for the Eiffel Tower.
@@ -45,11 +22,28 @@ Which ocean is the largest on Earth?|Think of the ocean between Asia and the Ame
 What does URL stand for?|Expand the initials for a web resource's address.
 What does IP stand for in computer networking?|Expand the initials for the networking rules used to address and route packets.
 Which protocol is commonly used to load web pages securely?|Think of HTTP with an extra letter indicating a secure connection.
-What is decimal 10 in binary?|Use binary place values eight, four, two and one.
 What Java keyword creates a new object?|This short keyword comes before a constructor call.
 What Java keyword is used to implement an interface?|A Java class uses this keyword before naming an interface it promises to follow.
-What is the result of 23 modulo 6?|Divide twenty-three into groups of six and count what remains.
-What comes next: 1, 4, 9, 16, 25, ?|The terms are squares of consecutive whole numbers.
+What has hands but cannot clap?|Its hands move around a numbered face to tell you the time.
+What has keys but cannot open locks?|Its black and white keys make music when pressed.
+What gets wetter as it dries?|You use it after a bath; it absorbs the water from your skin.
+What has a neck but no head?|Think of a container with a narrow opening and often a cap.
+What has one eye but cannot see?|Thread passes through its small eye when you sew.
+What has many teeth but cannot bite?|You pull its row of teeth through your hair.
+What goes up but never comes down?|It increases by one on every birthday.
+What has a head and a tail but no body?|You can flip this small piece of money to choose between two sides.
+What can travel around the world while staying in a corner?|It is attached to the corner of an envelope before posting.
+What has words but never speaks?|Its written words are printed on pages you turn.
+What has a bed but never sleeps?|Its bed is the ground beneath a natural flow of water.
+What has a bank but no money?|Its banks are the land along both sides of flowing water.
+What has a ring but no finger?|Its ring tells you that somebody wants to speak to you from far away.
+What can fill a room but takes up no space?|Switch on a lamp and it spreads through the room.
+What breaks when you say its name?|Even a single spoken word ends the absence of sound.
+What has four legs but cannot walk?|You might place your dinner plate on its flat top.
+What has an eye but cannot see and forms during a storm?|Think of a powerful rotating tropical storm with a calm centre.
+What is full of holes but still holds water?|This soft, absorbent cleaning item soaks up liquid.
+What belongs to you but other people use more than you do?|People say it when calling you or introducing you.
+What can you catch but not throw?|It can give you a runny nose, sneezing and a sore throat.
 What has cities but no houses, forests but no trees, and rivers but no water?|Think of a flat representation used to plan a journey.
 The more you take, the more you leave behind. What are they?|Think about what your feet leave behind as you walk.
 I speak without a mouth and hear without ears. What am I?|A sound returns after reflecting off a distant surface.

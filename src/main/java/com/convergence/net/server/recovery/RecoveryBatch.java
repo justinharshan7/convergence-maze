@@ -44,7 +44,9 @@ public final class RecoveryBatch {
         FinalPuzzle.Snapshot finale = state.finalSnapshot();   // null until the finale was opened
         if (finale != null) {
             lines.add(GameLines.finalProgress(finale));
-            lines.add(finale.won() ? GameLines.win(finale) : GameLines.finalPuzzle(finale));
+            lines.add(state.isWon() ? GameLines.win(finale)
+                    : finale.won() ? GameLines.finalExit(state) : GameLines.finalPuzzle(finale));
+            if (!finale.won()) lines.add(GameLines.hintAvailability(state, playerId, finale.token()));
         }
         return lines;
     }

@@ -23,6 +23,7 @@ final class MasonryBackgroundPainter {
                     new Rectangle2D.Double(0, 0, 320, 320), margins);
             stone.setColor(new Color(3, 14, 9, 105));
             stone.fill(margins);
+            MarginStonePatches.paint(stone, width, height);
             GardenFramePainter.paint(stone, width, height, mazeSquare);
         } finally {
             stone.dispose();

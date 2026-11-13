@@ -69,7 +69,9 @@ public final class NetworkCoordinator {
         this.options = options;
         this.lobby = new LobbyManager(sessions, options.requiredPlayers());
         this.pause = new PauseController(options.reconnectWindowSeconds(), options.countdownTickMillis());
-        commands.on(NetProtocol.READY, (s, m) -> events.submit(() -> handleReady(s)))
+        commands.on(com.convergence.common.Protocol.SELECT_AVATAR,
+                (s, m) -> events.submit(() -> handleAvatar(s, m.arg(0))))
+                .on(NetProtocol.READY, (s, m) -> events.submit(() -> handleReady(s)))
                 .on(NetProtocol.SYNCED, (s, m) -> events.submit(() -> handleSynced(s)))
                 .on(NetProtocol.RETURN_LOBBY, (s, m) -> events.submit(this::handleReturnToLobby))
                 .on(NetProtocol.PONG, (s, m) -> {
@@ -109,7 +111,7 @@ public final class NetworkCoordinator {
     public Attachment playerJoined(int playerId, int team, String name) {
         PlayerSession session = sessions.register(playerId, team, name);
         int generation = session.attach(System.currentTimeMillis());
-        events.submit(this::broadcastLobby);
+        events.submit(() -> { reserveDistinctAvatars(); broadcastLobby(); publishAvatars(); });
         return new Attachment(session, generation);
     }
 
@@ -209,9 +211,78 @@ public final class NetworkCoordinator {
         broadcastLobby();
     }
 
+    // Use the same event queue as Ready, avoiding selection/start races.
+
+    private void handleAvatar(PlayerSession session, String value) {
+        if (phase != RoundPhase.LOBBY || !session.isConnected() || session.isReady()) {
+            server.sendTo(session.playerId(),
+                    "INTERACTION - UNAVAILABLE Choose your avatar before pressing Ready.");
+            return;
+        }
+        try {
+            int requested = Integer.parseInt(value);
+            if (requested < 0 || requested >= com.convergence.common.AvatarChoice.COUNT) {
+                throw new IllegalArgumentException("Unknown avatar");
+            }
+            boolean taken = sessions.all().stream().anyMatch(other ->
+                    other.playerId() != session.playerId() && other.avatar() == requested);
+            if (taken) {
+                // Opt in and send the retained reservation so the lobby can show alternatives.
+
+                session.selectAvatar(session.avatar());
+                server.sendTo(session.playerId(), "INTERACTION - AVATAR_TAKEN "
+                        + "That avatar is reserved by your partner. Choose another in the lobby.");
+                publishAvatars();
+                return;
+            }
+            session.selectAvatar(requested);
+        } catch (IllegalArgumentException invalid) {
+            server.sendTo(session.playerId(), "INTERACTION - INVALID Choose one of the three avatars.");
+            return;
+        }
+        publishAvatars();
+    }
+
+    private void reserveDistinctAvatars() {
+        java.util.Set<Integer> used = new java.util.HashSet<>();
+        for (PlayerSession player : sessions.all()) {
+            if (!used.add(player.avatar())) {
+                for (int avatar = 0; avatar < com.convergence.common.AvatarChoice.COUNT; avatar++) {
+                    if (used.add(avatar)) { player.reserveAvatar(avatar); break; }
+                }
+            }
+        }
+    }
+
+    private void publishAvatars() {
+        for (PlayerSession recipient : sessions.all()) sendAvatarSnapshot(recipient);
+    }
+
+    private void sendAvatarSnapshot(PlayerSession recipient) {
+        if (!recipient.avatarsEnabled() || !recipient.isConnected()) return;
+        for (PlayerSession player : sessions.all()) {
+            server.sendTo(recipient.playerId(), new com.convergence.common.AvatarChoice(
+                    player.playerId(), player.team(), player.avatar()).line());
+        }
+    }
+
     private void handleReconnected(PlayerSession session) {
         if (phase == RoundPhase.PAUSED) session.awaitSync();
+
+        // A lobby has no round progress. Replay a reset missed while this player was away.
+        // Playing cannot begin again until this connected player presses Ready.
+
+        if (phase == RoundPhase.LOBBY) {
+            server.sendTo(session.playerId(), NetMessage.format(NetProtocol.RESTART, RoundPhase.LOBBY));
+        }
+        sendAvatarSnapshot(session);
         server.restorePlayer(session.playerId());
+
+        // Restore the authoritative result before the menu receives LOBBY ENDED.
+
+        if (phase == RoundPhase.ENDED && lastOutcome != null) {
+            server.sendTo(session.playerId(), NetMessage.format(NetProtocol.ROUND_END, lastOutcome));
+        }
         broadcastLobby();
     }
 
@@ -246,6 +317,7 @@ public final class NetworkCoordinator {
         lobby.resetReadiness();
         for (PlayerSession session : sessions.all()) session.markSynced();
         phase = RoundPhase.LOBBY;
+        lastOutcome = null;
         broadcastLobby();
     }
 

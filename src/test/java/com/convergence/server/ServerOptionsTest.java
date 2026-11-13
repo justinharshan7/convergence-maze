@@ -22,6 +22,18 @@ public class ServerOptionsTest {
                 ServerOptions.parse(new String[]{"0", "--heartbeat-timeout=0", "--dev-shortcuts"}));
     }
 
+    @Test public void finalePreviewRequiresItsOwnExplicitFlag() {
+        assertFalse(ServerOptions.parse(new String[]{}).devFinalePreview());
+        assertFalse(ServerOptions.parse(new String[]{"--dev-shortcuts"}).devFinalePreview());
+        assertTrue(ServerOptions.parse(new String[]{"--dev-finale-preview"}).devFinalePreview());
+        ServerOptions both = ServerOptions.parse(new String[]{"--dev-finale-preview", "--dev-shortcuts"});
+        assertTrue(both.devFinalePreview()); assertTrue(both.devShortcuts());
+        try {
+            ServerOptions.parse(new String[]{"--dev-finale-preview", "--dev-finale-preview"});
+            fail("Accepted duplicate preview flag");
+        } catch (IllegalArgumentException expected) { }
+    }
+
     @Test public void unknownDuplicateAndInvalidOptionsFailRatherThanEnableSilently() {
         for (String[] args : new String[][]{{"--dev"}, {"--dev-shortcuts=true"},
                 {"--dev-shortcuts", "--dev-shortcuts"}, {"0", "5000"}, {"65536"}, {"-1"},

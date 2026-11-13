@@ -369,7 +369,7 @@ when adding later milestones; their individual teammate assignments remain undec
   `-` and invalidates any pending interaction. Blocked movement does not cancel.
 - IDs are interaction tokens, distinct from stable key/question assignments. A stale
   answer or cancellation cannot affect a newer interaction. Reward events go only
-  to the route; refreshed VIEW renders collected keys, open gates and consumed clues as floor.
+  to the route; refreshed VIEW renders collected keys and consumed clues as floor; open gates use j-l.
 - `GameState.interact/answer/cancel` return typed `Interaction` results. Answer text
   is checked using QuestionBank.check; handlers and UI contain no reward rules.
 - No wire fields, Protocol constants, GameConfig values or UI changes are needed for
@@ -378,7 +378,7 @@ when adding later milestones; their individual teammate assignments remain undec
   Networking/features owners should keep this contract when extending interactions.
 
 Gate 1 requires this route's explicit keys {1,2,3}; Gate 2 requires {4,5,6};
-Gate 3 requires {7,8,9}. A total count or the other route's keys cannot unlock a gate.
+Gate 3 requires {7,8,9}. A total count or the other route's keys cannot unlock a gate. Keys must be offered nearby with E and Place Keys.
 Key/gate coordinates and tile rendering are unchanged; clue relocation is below.
 MazePanel additionally paints the static jar beside visible F as described later.
 
@@ -563,7 +563,7 @@ Question controls sit below the maze beside chat. MazePanel scales and centres t
 square in the remaining width/height; markers, labels and jar scale together. Blank side
 backgrounds now receive brown-brick imagery; existing floors and walls receive separate static
 environment textures. Objects remain placeholders; static character sprites replace player circles.
-Detailed jar-fill and gate-opening animations are deferred
+Detailed jar-fill and shared final-gate animations are deferred
 to the visuals milestone. No other world or new map is built.
 
 ## Notifications and Team Chat sidebar
@@ -995,8 +995,8 @@ wide stride and narrow passing step. Idle resumes after 220 ms without another s
 Direction-key input may turn the local character even when movement is blocked, but
 rejected moves do not start a new walking pulse. Trap tiles/returns, larger jumps and
 WIN/LOSE stop walking. Hidden partners are never drawn from retained animation history.
-The dark-gold girl has matching directional/walk assets ready; avatar selection and
-network avatar identity are still pending. Normal play retains blue/crimson routes.
+All three avatars have directional/walk assets. Main-menu choices are shared by the server;
+route A/B identity stays independent of the chosen appearance.
 
 Existing messages lack movement-cause metadata: future one-tile non-trap teleports
 need an explicit snap hook coordinated with networking/reset/recovery. Full round
@@ -1016,7 +1016,7 @@ protocol files changed in this milestone. Wall-only partner turns are not transm
 - Traps use a recessed stone spike pit over path ground instead of red/T placeholders.
   The existing server checkpoint return and shared 60-second deduction are unchanged.
 - The existing progress jar stays near F. The reddish-purple elixir redesign,
-  filling animation and gate-opening animation remain planned.
+  filling animation and shared final-gate animation remain planned.
 
 ### Verification and remaining integration
 
@@ -1201,3 +1201,233 @@ contain no map information. Existing sparse webs are retained in the outer margi
 This general live confirmation does not mark every manual checklist item as complete.
 Rebuild server and clients together for STEP/MOTION. Recovery integration must preserve
 fractional offsets, facing and revisions; Ready, full reset and recovery remain separate work.
+
+### Menu integration hand-off (12 November 2026)
+
+The client now uses a single MenuWindow with separate MainMenuScreen, ConnectionScreen,
+LobbyScreen, GamePanel and EndScreen components. GameWindow is the developer-launcher
+compatibility wrapper. Host/Join, Ready and Play Again use the existing HostedServer,
+NetworkClient and ClientSession backend; no server rules or protocol fields changed.
+
+GamePanel consumes START, PAUSE, recovery, RESUME, ROUND_END and RETURN_LOBBY callbacks.
+Fresh-round UI reset clears won/roundEnded, finale/question identities, motion revisions,
+key-effect confirmations, checkpoint display and old hint notifications. Restoration keeps
+pending question UI and avoids duplicate hint notices. Chat can still be opened from Results.
+Connection attempts run outside Swing and have an identity to ignore late results after Back.
+
+The avatar cards now select shared session-owned IDs (see avatar contract below).
+The current backend only accepts RETURN_LOBBY after an outcome, so no fake
+mid-round restart is exposed. Leaving a host session closes it for both players; leaving a
+joined session does not free its seat. Tokens remain in memory, as documented by networking.
+
+Manual checks still required: Host/Join/Ready in two application windows, pause/reconnect
+presentation, Play Again after WIN/LOSE/recovery failure, Main Menu/quit cleanup, question
+focus, sidebar scrolling and wide/small layouts. Test on two laptops separately. Screenshots
+are offscreen rendering evidence, not a claim of live interactive or LAN validation.
+
+Menu milestone checklist:
+- [x] Separate main, connection, lobby, game and result components.
+- [x] Existing backend actions/callbacks connected; no server/protocol changes.
+- [x] Full offline verify: 219 tests passed, zero failures/errors/skips.
+- [x] Final outcome text-width correction: 8 menu tests rerun and passed.
+- [x] Normal/minimum-size offscreen previews rendered and inspected.
+- [ ] Live two-window/IntelliJ interaction checks and two-laptop testing.
+- [ ] Commit, push and review/merge.
+
+In-game centre question behaviour works, but JarIndicator still draws the simple blue jar.
+The new ending background includes the reddish-purple vessel; this does not replace the
+in-game jar or implement elixir-fill/final-gate animations. Those visual tasks remain pending.
+
+
+## Gate offering hand-off (12 November 2026)
+
+Route keys now make a gate ready, rather than automatically opening it. `gateReady(team,n)`
+checks exact key sets; `gateOpen(team,n)` checks the separately retained opened set.
+`interact()` gives an adjacent own-route closed gate a pending `GATE` interaction.
+`answer(..., "PLACE_KEYS")` validates connection, identity, proximity and key set, then
+opens atomically once. Wrong action, insufficient keys, cancellation, distance or stale
+IDs do not open it. No question-bank entry or time penalty is involved.
+
+`Interaction.openedGate()` supplies the exact gate number. ClientHandler forwards
+`GATE_OPEN` and an authoritative VIEW after acceptance, independently of KEY_FOUND.
+Open gates use VIEW j/k/l, decoded as OPEN_GATE with numbers 1/2/3; collision remains
+server-owned. RecoveryBatch reuses that view. FreshRound constructs a clean opened set.
+All six gates use different per-stage keeper dialogue and the same offering flow.
+
+Client presentation: a cached transparent goblin portrait, Place Keys/Cancel controls,
+1.1-second opposing leaf motion, retained arch/supports and settled open poses on restore.
+The animation is cosmetic; server collision opens at acceptance. The final shared golden
+gate/elixir animation remains a separate pending task.
+
+Menu cards are translucent; key prompts move to the right of the central actor. Seeded
+stone patches are clipped to outer decorative grass and never change terrain or privacy.
+No live Swing or two-laptop checks are claimed for this update.
+
+
+Gate-offering verification: IntelliJ-bundled Maven offline `verify` passed **227 tests**,
+zero failures, errors or skips (12 November 2026). This includes all six explicit gate
+offerings, exact key sets, wrong-player/replay/distance/cancel rejection, retained recovery
+views, the existing backend fresh-round rebuild, Place Keys command wiring, offscreen
+prompt/glass/clipping checks, plus existing movement, socket, heartbeat and finale tests.
+The initial full run exposed two older tests assuming automatic opening; both were
+updated to make an explicit offering before the final passing run. Offscreen previews
+were inspected; live Swing and two-laptop checks remain unchecked. No commit/push/merge.
+
+
+Gate swing correction: route gate halves now rotate about fixed hinges using the corridor projection. They no longer flatten into thin lines; both barred leaves stay visible beside their supports. Swing artwork is clipped to the received neighbouring cells, including diagonal grass beneath the leaf tops. No server, offering, collision or protocol changes were needed.
+
+
+## Front-facing avatar selection (12 November 2026)
+
+Choose Azure (blue), Crimson (red) or Amber (gold girl) before Play; Random picks one
+of those same three choices. The menu uses straight-on portraits, while gameplay retains
+the elevated four-direction idle/walk sheets. The selected card has a gold highlight
+and an accessible selected state. Existing blue/red portraits are reused; Amber's new
+front portrait and exact built-in imagegen prompt are in `sprites/players/`.
+
+The connection sends SELECT_AVATAR after JOIN. The server's Ready event queue validates
+the choice in the lobby, before the player is Ready, then shares AVATAR snapshots with
+selection-capable clients. IDs: 0 Azure, 1 Crimson, 2 Amber. Route A/B rules do not change.
+Each avatar is reserved to one player; conflicting choices are rejected and can be changed in the lobby.
+
+Selections live in PlayerSession, persist through token recovery and Play Again, and
+update the gameplay sprites, lobby labels and victory-page characters. They can change
+again before Ready in a later lobby via the shared command. This pass offers selection
+on the main menu; it does not add a second in-lobby selection control. Closing the app
+still loses its in-memory token, as documented in the existing networking lifecycle.
+
+Client/server must be rebuilt together. Existing launchers that do not select retain
+route-based defaults. No avatar positions, hidden terrain, answers or tokens are added
+to the appearance snapshots. No live Swing or two-laptop testing is claimed.
+
+- [x] Three selectable front portraits and Random control.
+- [x] Server validation and shared appearance in gameplay/lobby/results.
+- [x] Session preservation through recovery and fresh rounds.
+- [ ] Manual two-client checks: different choices, Amber's four directions, shared centre,
+      reconnect, Play Again, menu keyboard focus and minimum-size layout.
+- [ ] Commit, push and manual merge after review.
+
+
+Avatar verification: IntelliJ-bundled Maven offline `verify` passed **235 tests**,
+zero failures, errors or skips (12 November 2026). Six new avatar tests cover menu
+button/accessible state, all three directional/walking sets, authoritative rendering,
+invalid identities, real-socket shared choices, pre-Ready validation, duplicate choices,
+token recovery and Play Again preservation. Existing game/network tests also passed.
+Normal 1360x900 and minimum 960x720 menu renders were inspected. `git diff --check`
+passed. These are automated/offscreen checks; no new live Swing or LAN checks are claimed.
+All earlier pending menu/gate work remains preserved; nothing committed or pushed.
+
+- [x] Avatar automated verification and offscreen layout review.
+
+
+## Shared centre presentation (12 November 2026)
+
+- Notifications/Team Chat use a wider responsive sidebar (264-380 pixels), readable
+  16px sans-serif history text, padded input and gold serif headings. The existing
+  adjustable one-third/two-thirds split and independent scrolling are preserved.
+- The final trial uses a cached front-facing wizard portrait. Victory switches to
+  a matching joyful laughing portrait and the welcome: "Welcome to the Land of
+  Wonders! Together, you have conquered the maze."
+- The former blue JarIndicator is now a reddish-purple glass elixir on a pedestal,
+  next to a visible F tile. Authoritative progress animates the fill in thirds.
+- A decorative courtyard sigil paints only received floor. The front-facing golden
+  final gate retains two leaves, which open after the accepted 3/3 update. Route
+  gate rendering and server collision/progression rules are unchanged.
+- The menu waits 6.5 seconds on live WIN before showing results, so the fill,
+  opening and wizard welcome are visible. Main Menu/Results remain available.
+  Session teardown and a fresh lobby cancel the delayed navigation.
+- Restore settles the fill/gate without replay. Fresh rounds clear effects.
+  No transport, shared message, server timer or map-coordinate change was needed.
+- The generated composition is a design reference: the runtime uses existing
+  tile coordinates and code-rendered gate/elixir artwork, not a screenshot overlay.
+
+Manual checks still needed: two clients at the centre, all three fill steps, two
+gate leaves, welcome-to-results timing, restored victory, Play Again, narrow/wide
+layout, focus, chat and independent sidebar scrolling. No live Swing run is claimed.
+
+
+Centre presentation verification: offline Maven verify passed **239 tests, zero
+failures, errors or skips** on 12 November 2026. Four FinalePresentationTest checks
+cover fill/open order, duplicate victory, restore/reset, clipped courtyard paint
+and purple/alpha assets. Sidebar regression tests adopt the approved width.
+Offscreen previews were inspected at 1600x950 and 960x720. No live Swing or LAN
+acceptance is claimed. The earlier compile run caught duplicate removeNotify;
+cleanup was merged into the existing method before the passing builds.
+
+Victory portrait refinement: only WIN shows the joyful wizard with both open palms raised,
+with the book removed. Intermediate final-question success retains the regular front
+portrait. This is a static reaction pose, not a new arm/speech animation.
+
+Viewport seam refinement: top and bottom vine stems now start from the right
+corner so their horizontal run spans the full frame. This fixes the missing
+horizontal foliage over the camera-buffer joins; side vines and visibility
+bounds are unchanged. Live walking/resizing checks remain pending.
+
+
+## Development-only finale preview
+
+Run GameServer with `--dev-finale-preview` to skip route traversal for centre UI testing.
+It is OFF by default; normal Host starts a normal server. Start this separate test
+server, then use **Join** with `127.0.0.1` in both clients (do not choose Host).
+Both real players must connect and press Ready. Preparation runs only at round
+start and uses existing key/clue answers and gate offering rules, then places both
+players on F. The final trial stays unopened at 0/3: press E and test all three
+answers, fill states, gate opening, wizard welcome and results. No new network
+command, recovery bypass or victory shortcut is added.
+
+Program arguments: `--dev-finale-preview --dev-shortcuts` also enables qqq for the
+three final answers. Removing `--dev-shortcuts` requires real answers. Play Again
+creates a fresh round, and preview preparation repeats only after both Ready.
+The server prints a TEST MODE warning and both clients receive a preview notice.
+For normal play/assessment stop this server and use Host normally, or launch
+GameServer with neither development flag. These flags belong to GameServer, not
+ClientMain. This preview is not a substitute for a complete route acceptance run.
+Centre manual testing remains unfinished until the user confirms the scenarios.
+
+
+Premium centre correction: the final gate and matching gold side walls now render
+only on the received blocked grass bank two rows north of F, with their base at
+the actual stone/grass boundary. They no longer sit on the walkable courtyard.
+Existing server wall collision keeps player feet in front, including before/after
+victory; the new world remains a message, not an explorable extension. Map layout,
+5x5 privacy and server progression are unchanged. The two textured door leaves
+retain the server-triggered opening. Cached painterly frame/door/reliquary assets
+replace the plain centre vector artwork, with generation records under sprites/finale.
+The jeweled elixir retains the animated purple fill and 0/3-3/3 progress display.
+Manual centre acceptance remains pending.
+
+
+Centre/appearance correction (12 November 2026): server-confirmed CENTRE <F-row>
+<F-col> (or CENTRE - on exit) identifies the shared centre independently of whether
+F fits the latest 5x5 view. No additional terrain or private positions are sent.
+Gate/wall drawing is still clipped to received blocked bank tiles. Golden wall
+sections extend across both visible sides. The elixir has one world position
+(east of F), never moves/hides because a player occupies that tile; players draw
+in front. Props can naturally scroll out of the camera, but do not pop out merely
+because F crosses a tile/view boundary. Reset/exit clears the scene anchor.
+
+Avatar reservations are now unique on the server event queue. Conflicting requests
+return INTERACTION - AVATAR_TAKEN and retain the existing unique reservation.
+The lobby offers an avatar selector, marks the partner's choice unavailable and
+allows another selection before Ready. Defaults are made distinct when a later
+player joins; reservations persist while away/recovering and across Play Again.
+Rebuild both clients and server together for CENTRE and AVATAR_TAKEN. Earlier
+duplicate-avatar allowances are superseded by this confirmed requirement.
+
+
+Verification for centre anchoring / full-width walls / unique avatars:
+offline Maven verify passed 250 tests, zero failures, errors or skips on
+12 November 2026. Tests include later-join default reservations, duplicate
+rejection, alternative lobby choices, full-width wall coverage when F is outside
+the view columns, and shared-centre metadata privacy. Offscreen centre preview
+was inspected. Live centre walking, duplicate selection and recovery acceptance
+remain for the user to test. No live Swing checks are claimed.
+
+
+Victory visibility correction (13 November 2026): final door leaves now remain
+in front of the persistent frame at a readable 65-degree open angle instead of
+rotating nearly edge-on behind it. The settled open pose stays drawn during the
+existing 6.5-second game-to-results interval and when revisiting View Game/Chat.
+EndScreen uses the same front-facing portraits as the main-menu avatar cards,
+including the selected Amber portrait, rather than elevated gameplay sprites.
+Gameplay, server victory rules and routes are unchanged. Live acceptance pending.

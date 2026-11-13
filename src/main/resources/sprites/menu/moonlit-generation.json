@@ -1,0 +1,40 @@
+{
+  "tool": "built-in image_gen",
+  "approved_original_preserved": "exec-b6ba1bfa-ed50-47ac-becd-7a31c9d9a2d5.png",
+  "assets": {
+    "moonlit-background.png": "exec-66a5c1f3-3538-49f6-8859-8af76ed0bd27.png",
+    "moonlit-intro.png": "exec-53584e09-ff20-4d49-99c4-cb60436e924b.png",
+    "wonders-azure-amber.png": "exec-b6ba1bfa-ed50-47ac-becd-7a31c9d9a2d5.png",
+    "wonders-crimson-amber.png": "exec-c54ad549-78e1-4911-b133-a52e9762ef69.png",
+    "wonders-azure-crimson.png": "exec-a9ea0d9d-53f5-40b2-ac15-78da84514588.png",
+    "portrait-azure.png": "exec-ab3021a5-cba7-4f62-8760-cf9d986ddc80.png",
+    "portrait-crimson.png": "exec-e7891e64-8e26-476e-b41f-f8d38f27b098.png",
+    "portrait-amber.png": "exec-84b9edc1-a3c9-4462-bb0f-fcd9b825b251.png"
+  },
+  "prompts": {
+    "background": "Remove only characters and UI from approved moonlit intro, preserve moon at upper right, maze, lanterns and cobwebs.",
+    "portraits": "One transparent fullbody front-facing Azure/Crimson/Amber, matching approved intro identity, clothing and pose.",
+    "intro": "All three approved front-facing adventurers in a scary moonlit maze; gold Convergence Maze title and Enter the Maze.",
+    "wonders": "Approved exact sunny Land of Wonders image; preserve scene and substitute only the appropriate avatar pair."
+  },
+  "implementation": "Live Swing controls; pair artwork selected from authoritative AVATAR messages. No change to gameplay sprite assets.",
+  "face_hair_revision_2026_11_14": {
+    "scope": "Both boys: restrained face/hair differences; Crimson expression softened after user feedback. Amber unchanged.",
+    "method": "Built-in image_gen localized edits, then protected-region compositing from originals: all pixels outside head regions and the full original alpha channel preserved exactly.",
+    "sources": {
+      "moonlit-intro.png": "exec-90c89bc7-47e5-4efa-8a7f-800e8efb9eec.png",
+      "portrait-azure.png": "exec-064c315a-33a6-4bdf-bb07-7f05ef3d3edd.png",
+      "portrait-crimson.png": "exec-f991edc6-7468-4fa3-9054-d49a13746128.png",
+      "wonders-azure-amber.png": "exec-fca5481b-4527-4f9c-b2ad-82c4b5e03425.png",
+      "wonders-azure-crimson.png": "exec-ad06c18c-c683-4598-a49c-d6d53a52883d.png",
+      "wonders-crimson-amber.png": "exec-607fc3ba-66da-43ed-976e-99cca3d5823f.png"
+    },
+    "appearance": "Azure: calm blue eyes, smoother brown fringe. Crimson: warm hazel eyes, relaxed soft brows, friendly smile, faint freckles and copper tousled fringe."
+  },
+  "instructions": {
+    "source": "exec-b147d308-bb23-4ba6-978e-088d764ce092.png",
+    "tool": "built-in image_gen",
+    "prompt": "Approved two-column parchment How to Play card: movement, keys, hints, gates, clues, chat, final trial, platform and shared timer. Gold/teal trim, icons and Understood button.",
+    "navigation": "Avatar selection -> instructions -> Host/Join; Escape returns to selection."
+  }
+}

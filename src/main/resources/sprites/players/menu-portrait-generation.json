@@ -1,0 +1,9 @@
+{
+  "tool": "built-in imagegen",
+  "asset": "player-girl-gold-menu.png",
+  "references": [
+    "player-a-blue.png",
+    "player-girl-gold-directions.png"
+  ],
+  "prompt": "Create one production avatar-selection portrait PNG with true transparent background. References: first image establishes the straight-on full-body menu portrait framing and friendly painterly fantasy style; second image establishes the FEMALE character identity and costume, not the camera. Depict Amber, the brown-haired girl in the dark mustard-gold hooded cloak with cream trim, gold round clasp, long braid over one shoulder, fitted tunic, leather belt, dark trousers and brown boots. Show her FULL BODY facing directly towards the viewer, EYE LEVEL front view, head looking straight at viewer, both feet flat at same baseline, arms relaxed. Match proportions and rendering style of blue reference. Clearly feminine friendly face, subtle smile, no overhead/elevated view. Preserve gold outfit and braid identity. No text, no frame, no interface, no floor, no shadows outside character, no other characters. Whole hood and both boots inside image with moderate transparent padding."
+}

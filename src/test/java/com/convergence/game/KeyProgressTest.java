@@ -64,12 +64,16 @@ public class KeyProgressTest {
                 assertEquals("STALE", state.answer(p.id, "forged", "anything").status());
                 var result = state.answer(p.id, question.id(), solution(question.text()));
                 assertEquals("COLLECTED", result.status());
-                assertEquals(n % 3 == 0, result.gateOpened());
-                assertEquals(n % 3 == 0 ? n / 3 : 0, result.openedGate());
+                assertFalse(result.gateOpened());
+                assertEquals(0, result.openedGate());
                 assertEquals('.', state.viewFor(p.id).split("/")[2].charAt(2));
                 assertEquals("STALE", state.answer(p.id, question.id(),
                         solution(question.text())).status());
                 assertEquals("EMPTY", state.interact(p.id).status());
+                if (n % 3 == 0) {
+                    assertFalse(state.gateOpen(p.team, n / 3));
+                    openGate(state, maze, p, n / 3);
+                }
                 for (int gate = 1; gate <= 3; gate++) {
                     assertEquals(n >= gate * 3, state.gateOpen(p.team, gate));
                     if (p == a) assertFalse(state.gateOpen(b.team, gate));
@@ -94,18 +98,34 @@ public class KeyProgressTest {
                     if (number == missingKey) continue;
                     collect(state, maze, player, number);
                 }
+                for (int gate = 1; gate <= 3; gate++) {
+                    if (gate != requiredGate) openGate(state, maze, player, gate);
+                }
                 assertGatePassage(state, maze, player, requiredGate, false);
                 for (int gate = 1; gate <= 3; gate++) {
                     assertEquals(gate != requiredGate, state.gateOpen(team, gate));
                     assertFalse(state.gateOpen(1 - team, gate));
                 }
                 var reward = collect(state, maze, player, missingKey);
-                assertEquals(requiredGate, reward.openedGate());
+                assertEquals(0, reward.openedGate());
+                openGate(state, maze, player, requiredGate);
                 assertGatePassage(state, maze, player, requiredGate, true);
                 assertFalse(state.gateOpen(team, 0));
                 assertFalse(state.gateOpen(team, 4));
             }
         }
+    }
+
+    public static GameState.Interaction openGate(GameState state, Maze maze, Player player, int number) {
+        MapObject gate = maze.object(player.team, TileType.GATE, number);
+        player.row = gate.row();
+        player.col = gate.col() + (player.team == 0 ? -1 : 1);
+        var offer = state.interact(player.id);
+        assertEquals("GATE", offer.kind());
+        var result = state.answer(player.id, offer.id(), "PLACE_KEYS");
+        assertEquals("GATE_OPENED", result.status());
+        assertEquals(number, result.openedGate());
+        return result;
     }
 
     private GameState.Interaction collect(GameState state, Maze maze, Player player, int number)
@@ -126,10 +146,10 @@ public class KeyProgressTest {
         player.row = gate.row();
         player.col = gate.col() + (player.team == 0 ? -1 : 1);
         String[] before = state.viewFor(player.id).split("/");
-        assertEquals(open ? '.' : (char) ('a' + number - 1),
+        assertEquals(open ? (char) ('j' + number - 1) : (char) ('a' + number - 1),
                 before[2].charAt(player.team == 0 ? 3 : 1));
         assertEquals(open, state.move(player.id, player.team == 0 ? "RIGHT" : "LEFT"));
-        if (open) assertEquals('.', state.viewFor(player.id).split("/")[2].charAt(2));
+        if (open) assertEquals((char) ('j' + number - 1), state.viewFor(player.id).split("/")[2].charAt(2));
     }
 
     @Test public void movementCancellationOffTileAndStaleIdsCannotRewardOrCancelNewQuestion() throws Exception {

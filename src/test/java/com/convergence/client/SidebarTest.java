@@ -112,7 +112,7 @@ public class SidebarTest {
         edt(() -> {
             JSplitPane sidebar = GameWindow.createSidebar(
                     new NotificationPanel(), new ChatPanel(text -> {}, () -> {}));
-            assertEquals(220, sidebar.getPreferredSize().width);
+            assertEquals(340, sidebar.getPreferredSize().width);
             assertEquals(JSplitPane.VERTICAL_SPLIT, sidebar.getOrientation());
             assertEquals(1.0 / 3.0, sidebar.getResizeWeight(), 0.001);
             sidebar.setSize(220, 400);

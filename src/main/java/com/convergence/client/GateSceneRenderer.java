@@ -26,11 +26,29 @@ final class GateSceneRenderer {
     }
 
     static void paint(Graphics2D graphics, char[][] view, int size, boolean finaleWon) {
+        paint(graphics, view, size, finaleWon, number -> 1);
+    }
+
+    static void paint(Graphics2D graphics, char[][] view, int size, boolean finaleWon,
+                      java.util.function.IntToDoubleFunction opening) {
+        paint(graphics, view, size, finaleWon, opening, finaleWon ? 1 : 0);
+    }
+
+    static void paint(Graphics2D graphics, char[][] view, int size, boolean finaleWon,
+                      java.util.function.IntToDoubleFunction opening, double finalOpening) {
+        paint(graphics, view, size, finaleWon, opening, finalOpening, true);
+    }
+
+    static void paint(Graphics2D graphics, char[][] view, int size, boolean finaleWon,
+                      java.util.function.IntToDoubleFunction opening, double finalOpening,
+                      boolean includeFinal) {
         for (int row = 0; row < view.length; row++) {
             for (int col = 0; col < view[row].length; col++) {
                 char kind = TileType.kind(view[row][col]);
-                if (kind == TileType.GATE || kind == TileType.FINAL_PUZZLE) {
-                    paintGate(graphics, view, row, col, size, finaleWon);
+                if (!includeFinal && kind == TileType.FINAL_PUZZLE) continue;
+                if (kind == TileType.GATE || kind == TileType.OPEN_GATE
+                        || kind == TileType.FINAL_PUZZLE) {
+                    paintGate(graphics, view, row, col, size, finaleWon, opening, finalOpening);
                 }
             }
         }
@@ -44,7 +62,12 @@ final class GateSceneRenderer {
     }
 
     private static void paintGate(Graphics2D graphics, char[][] view, int row, int col,
-                                  int size, boolean finaleWon) {
+                                  int size, boolean finaleWon,
+                                  java.util.function.IntToDoubleFunction opening, double finalOpening) {
+        if (view[row][col] == TileType.FINAL_PUZZLE) {
+            paintFinalGate(graphics, view, row, col, size, finalOpening);
+            return;
+        }
         boolean across = horizontalPassage(view, row, col);
         int dr = across ? 1 : 0, dc = across ? 0 : 1;
         boolean first = wall(view, row - dr, col - dc);
@@ -57,6 +80,16 @@ final class GateSceneRenderer {
                     x - dc * size, y - dr * size, size, size)));
             if (second) allowed.add(new Area(new Rectangle2D.Double(
                     x + dc * size, y + dr * size, size, size)));
+            // An opened leaf swings over a known neighbouring passage, never unseen terrain.
+
+            for (int nr = row - 1; nr <= row + 1; nr++) {
+                for (int nc = col - 1; nc <= col + 1; nc++) {
+                    if (nr >= 0 && nr < view.length && nc >= 0 && nc < view[nr].length) {
+                        allowed.add(new Area(new Rectangle2D.Double(nc * (double) size,
+                                nr * (double) size, size, size)));
+                    }
+                }
+            }
             scene.clip(allowed);
             scene.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                     RenderingHints.VALUE_ANTIALIAS_ON);
@@ -81,7 +114,16 @@ final class GateSceneRenderer {
                             size * 0.12 / 54, 0, size * 0.75 / 80, 0, 0));
                 }
                 plane.translate(-40, -69);
-                GateArtworkRenderer.paint(plane, view[row][col], 0, 0, 80, finaleWon);
+                double progress = TileType.kind(view[row][col]) == TileType.OPEN_GATE
+                        ? opening.applyAsDouble(TileType.number(view[row][col]))
+                        : gold ? finalOpening : 0;
+                double axisX = across ? Math.cos(ANGLE) / 43.2 : 1.2 / 54;
+                double axisY = across ? -Math.sin(ANGLE) / 43.2 : 0.12 / 54;
+                double vertical = across ? 0.60 / 80 : 0.75 / 80;
+                double depthX = -axisY / axisX;
+                double depthY = (axisX - axisY * depthX) / vertical;
+                GateArtworkRenderer.paintProjected(plane, view[row][col], 0, 0, 80,
+                        progress, depthX, depthY);
             } finally {
                 plane.dispose();
             }
@@ -92,6 +134,13 @@ final class GateSceneRenderer {
         } finally {
             scene.dispose();
         }
+    }
+
+    // A front-facing centre gate sits behind the players; it never changes the walkable map.
+
+    private static void paintFinalGate(Graphics2D graphics, char[][] view, int row, int col,
+                                       int size, double progress) {
+        FinalGateBoundaryRenderer.paint(graphics, view, row, col, size, progress);
     }
 
     // Stone blocks have a lit cap, a darker side and a grounded shadow.

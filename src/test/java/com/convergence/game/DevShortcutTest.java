@@ -99,6 +99,10 @@ public class DevShortcutTest {
             assertEquals("COLLECTED", state.answer(player.id, q.id(), "qqq").status());
         }
         a.row = 6; a.col = 23; b.row = 6; b.col = 24;
+        for (Player player : List.of(a, b)) for (int gate = 1; gate <= 3; gate++) {
+            KeyProgressTest.openGate(state, Maze.load(), player, gate);
+        }
+        a.row = 6; a.col = 23; b.row = 6; b.col = 24;
         var first = state.interact(a.id).finale();
         state.setConnected(b.id, false);
         assertEquals("NOT_READY", state.answer(a.id, first.token(), "qqq").status());
@@ -126,7 +130,9 @@ public class DevShortcutTest {
                 assertEquals(progress + 1, state.finalSnapshot().completed());
             }
         } finally { pool.shutdownNow(); }
-        assertTrue(state.isWon());
+        assertTrue(state.elixirComplete()); assertFalse(state.isWon());
+        a.row=5; a.col=23; b.row=5; b.col=23;
+        assertTrue(state.activateFinalGate()); assertTrue(state.isWon());
         assertEquals("FINISHED", state.answer(a.id, first.token(), "qqq").status());
     }
 }
