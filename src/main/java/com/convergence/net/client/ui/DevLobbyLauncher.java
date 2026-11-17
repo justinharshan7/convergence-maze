@@ -1,7 +1,7 @@
 package com.convergence.net.client.ui;
 
-import com.convergence.client.GameWindow;
-import com.convergence.client.NetworkClient;
+import com.convergence.client.ui.GameWindow;
+import com.convergence.client.networking.NetworkClient;
 import com.convergence.net.server.host.HostedServer;
 
 import javax.swing.JOptionPane;

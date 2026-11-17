@@ -1,5 +1,7 @@
 package com.convergence.client;
 
+import com.convergence.client.ui.MenuAssets;
+import com.convergence.client.ui.MenuWindow;
 import javax.swing.SwingUtilities;
 
 /** Starts the menu; optional arguments prefill the Join address and player name. */

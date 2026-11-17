@@ -39,6 +39,7 @@ public class GameServer implements GameServerPort {
     private boolean publishedVictory;
     private int publishedExitCount = -1;
     private volatile ServerSocket serverSocket;
+    private volatile com.convergence.net.common.LanDiscovery.Responder discovery;
 
     public GameServer() { this(Protocol.PORT); }
 
@@ -113,6 +114,8 @@ public class GameServer implements GameServerPort {
                     + "qqq accepts valid current answers. Disable for normal play, "
                     + "the assessed demo and submission.");
         }
+        if (serverSocket.getLocalPort() == Protocol.PORT)
+            discovery = com.convergence.net.common.LanDiscovery.startResponder();
         System.out.println("Server listening on port " + serverSocket.getLocalPort());
         return serverSocket.getLocalPort();
     }
@@ -146,6 +149,9 @@ public class GameServer implements GameServerPort {
     }
 
     private void shutdownServices() {
+        var responder = discovery;
+        discovery = null;
+        if (responder != null) responder.close();
         net.shutdown();
         clock.close();
     }
