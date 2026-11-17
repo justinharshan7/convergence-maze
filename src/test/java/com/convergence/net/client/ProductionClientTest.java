@@ -1,6 +1,6 @@
 package com.convergence.net.client;
 
-import com.convergence.client.NetworkClient;
+import com.convergence.client.networking.NetworkClient;
 import com.convergence.net.NetTestClient;
 import com.convergence.net.client.connect.FixedIntervalRetry;
 import com.convergence.net.client.connect.SocketConnector;
