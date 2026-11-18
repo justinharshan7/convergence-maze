@@ -6,7 +6,7 @@ package com.convergence.net.server.round;
  *
  *   LOBBY --both connected + Ready--> PLAYING
  *   PLAYING --a player drops--> PAUSED --both back + SYNCED--> PLAYING
- *   PLAYING --WIN / LOSE--> ENDED      PAUSED --30 s expired--> ENDED (RECOVERY_FAILED)
+ *   PLAYING --WIN / LOSE--> ENDED      PAUSED --60 s expired--> ENDED (RECOVERY_FAILED)
  *   ENDED --RETURN_LOBBY--> LOBBY  (fresh round, Ready cleared; never automatic)
  */
 public enum RoundPhase {

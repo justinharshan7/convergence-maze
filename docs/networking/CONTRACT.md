@@ -11,7 +11,7 @@ Items marked **[agree]** are proposals that need your OK before anything shared 
 LOBBY --both connected + both READY--> PLAYING
 PLAYING --a player drops--> PAUSED --dropped player back + SYNCED--> PLAYING
 PLAYING --finale solved + both on exit seal / timer 0--> ENDED (WIN / LOSE)
-PAUSED  --30 s without recovery-->  ENDED (RECOVERY_FAILED)
+PAUSED  --60 s without recovery-->  ENDED (RECOVERY_FAILED)
 ENDED   --RETURN_LOBBY (either player)--> LOBBY   (fresh round, Ready cleared; never automatic)
 ```
 
@@ -56,8 +56,8 @@ Reasons: `The round has not started. Both players must press Ready.` /
 - Heartbeat: any line from a player counts as alive. Silent for 10 s means the server closes
   the connection. The client also treats 10 s without any line as a dead connection.
 - Disconnect while `PLAYING`: GameState marks the player absent (`setConnected(false)`), the
-  timer is frozen, both see `PAUSE 30`, and the seat is reserved.
-- The client (`NetworkClient`) retries every 2 s for 30 s with `RECONNECT <token>`.
+  timer is frozen, both see `PAUSE 60`, and the seat is reserved.
+- The client (`NetworkClient`) retries every 2 s for 60 s with `RECONNECT <token>`.
 - Restore batch, in order, read from `GameState` (no rule is copied):
   `WELCOME`, `VIEW` (own route, 5x5), `MOTION ... SNAP` (offsets, facing, revision, if free
   movement), `TIME <frozen seconds>`, every `HINT` addressed to this route,
@@ -290,8 +290,11 @@ closing the socket. A subsequent matching Join uses NetworkClient.connectPlayer:
 The menu maps PAUSED/PLAYING lobby status and RESUME to the game page, LOBBY to the
 Ready page, and the replayed authoritative outcome to the result page. Rejoining
 ENDED does not automatically reset the partner's round: Play Again remains explicit.
-Tokens remain memory-only and server-authenticated. A different name alone cannot
-claim another seat. Host shutdown, the 30-second active recovery deadline and fresh
+The last joined address, name and token are also saved locally so closing and reopening
+this client pre-fills the host and can reclaim the same seat with one Join click.
+The token stays on this computer and is authenticated by the running server.
+A different name alone cannot
+claim another seat. Host shutdown and fresh
 round readiness rules are unchanged. Rebuild clients for this menu behavior.
 
 

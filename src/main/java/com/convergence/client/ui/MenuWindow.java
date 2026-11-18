@@ -84,7 +84,9 @@ public final class MenuWindow extends JFrame {
         java.util.concurrent.CompletableFuture<Void> previousHostStopped = hostStopped;
         long attempt = ++epoch;
         int selectedAvatar = main.selectedAvatar();
-        String resumeToken = request.host() ? null : sessions.tokenFor(request.address(), request.name());
+        String rememberedToken = request.host() ? null : sessions.tokenFor(request.address(), request.name());
+        final String resumeToken = rememberedToken != null || request.host()
+                ? rememberedToken : SavedJoin.tokenFor(request.address(), request.name());
         activeRequest = request;
         NetworkClient network = new NetworkClient();
         GamePanel panel = new GamePanel(request.name(), network);
@@ -259,7 +261,9 @@ public final class MenuWindow extends JFrame {
         if (game != null) { game.stop(); pages.remove(game); game = null; }
         if (client != null) {
             if (activeRequest != null && !activeRequest.host()) {
-                sessions.remember(activeRequest.address(), activeRequest.name(), client.session().token());
+                String token = client.session().token();
+                sessions.remember(activeRequest.address(), activeRequest.name(), token);
+                SavedJoin.remember(activeRequest.address(), activeRequest.name(), token);
             }
             client.close(); client = null;
         }

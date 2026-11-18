@@ -5,7 +5,7 @@ import com.convergence.net.common.NetConfig;
 /**
  * OWNER: Rathishan M. (networking).
  * Retry every {@code intervalMillis} until {@code windowMillis} have passed since the drop.
- * The default matches the server's 30-second recovery window, retrying every 2 seconds.
+ * The default matches the server's one-minute recovery window, retrying every 2 seconds.
  */
 public final class FixedIntervalRetry implements RetryPolicy {
 
