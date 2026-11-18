@@ -24,6 +24,6 @@ public final class NetConfig {
     public static final int HEARTBEAT_TIMEOUT_MS = 10000;         // silent for 10 s = connection is dead
 
     // ---- Recovery ----
-    public static final int RECONNECT_WINDOW_SECONDS = 30;        // a dropped player has 30 s to return
+    public static final int RECONNECT_WINDOW_SECONDS = 60;        // a dropped player has 1 minute to return
     public static final int RECONNECT_RETRY_MS = 2000;            // the client retries every 2 s
 }

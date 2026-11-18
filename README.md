@@ -105,7 +105,7 @@ on one event thread. It reports clear full-game, invalid/unreachable-host and bu
 
 Heartbeat sends PING every three seconds; PONG or any client message updates liveness.
 Ten seconds of silence triggers disconnect detection. Disconnect during play pauses
-both players and the shared timer, and starts a 30-second recovery window. The client
+both players and the shared timer, and starts a 60-second recovery window. The client
 retries with its private token, normally every two seconds. Authoritative restoration
 preserves keys, gates, clues, route hints, checkpoints, motion, questions and finale progress.
 Play resumes after both players are connected and synchronization is acknowledged.
@@ -381,7 +381,7 @@ Both players must stand inside the question circle while answering the final que
 
 The final arrival step adds FINAL_EXIT <sessionId> <arrivalCount>. Recovery restores this
 armed stage instead of incorrectly opening the gate at 3/3. It preserves stopped time,
-the full jar and player positions; normal 30-second disconnect recovery still applies.
+the full jar and player positions; normal 60-second disconnect recovery still applies.
 Rebuild and restart server and both clients together for the new geometry/message.
 
 

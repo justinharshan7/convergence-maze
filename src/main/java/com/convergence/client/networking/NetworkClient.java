@@ -24,7 +24,7 @@ import java.util.function.Consumer;
  * - Every received line goes to ClientSession first (PING -> PONG, SESSION token, restore
  *   SYNCED, lobby/pause/round events); game lines are passed on to onMessage as before.
  * - Silence for longer than the heartbeat timeout, or a socket error, starts automatic
- *   reconnection with RECONNECT &lt;token&gt; (every 2 s for up to 30 s). onDisconnect runs only
+ *   reconnection with RECONNECT &lt;token&gt; (every 2 s for up to 60 s). onDisconnect runs only
  *   when the connection is finally lost.
  */
 public class NetworkClient {

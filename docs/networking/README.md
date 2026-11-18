@@ -12,7 +12,7 @@ Exact messages, phases, permissions and UI callbacks: **[CONTRACT.md](CONTRACT.m
 | 1 Lobby/Ready backend | Done and wired into `GameServer`/`ClientHandler`: timer starts on `START` only |
 | 2 Host/Join backend | Done: `HostedServer`, LAN IP, connect timeout, `NetError` types (refused, timeout, unknown host, port in use, game full) |
 | 3 Heartbeat | Done: server PING every 3 s, 10 s silence closes; client read timeout; no UI involved |
-| 4 Disconnect and recovery | Done: shared pause, 30 s reservation, token reconnect, UNKNOWN/BUSY rejection, stale-connection guard, resume after SYNCED, RECOVERY_FAILED on expiry |
+| 4 Disconnect and recovery | Done: shared pause, 60 s reservation, token reconnect, UNKNOWN/BUSY rejection, stale-connection guard, resume after SYNCED, RECOVERY_FAILED on expiry |
 | 5 State recovery | Done: restore batch from `GameState` public methods, route privacy kept |
 | 6 Round lifecycle | Done: `ROUND_END`, explicit `RETURN_LOBBY`, fresh round, Ready cleared; no automatic restart |
 | 7 Gameplay permissions | Done: STEP, MOVE, INTERACT, ANSWER, REQUEST_HINT gated; STOP, CANCEL, CHAT allowed |

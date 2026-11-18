@@ -479,7 +479,7 @@ token reconnection or delivery guarantee. Undetected disconnects may still race 
 Confirmed networking milestone (not implemented): after either disconnect is detected,
 pause gameplay/timer for BOTH players, reject movement and answer submissions during
 the pause, and preserve keys, gates, consumed clues, hints and pending questions.
-Allow 30 seconds from detection for server-issued-token reconnection. Resume only after
+Allow 60 seconds from detection for server-issued-token reconnection. Resume only after
 both clients are connected and synchronised; otherwise end the round and return to the
 lobby. Presence updates here do not implement that pause or reset pending questions.
 
